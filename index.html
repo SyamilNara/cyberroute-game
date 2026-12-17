@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CyberRoute: The Network Architect</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- =========================================================================
+       0. BOOT ASSET PRELOADER (0% - 100% SEBELUM MASUK MAIN MENU)
+       ========================================================================= -->
+  <div id="boot-screen" class="loading-overlay">
+    <div class="loading-box">
+      <div class="boot-title">CYBERROUTE</div>
+      <div class="loading-bot-wrap" aria-hidden="true">
+        <div class="databot-antenna"></div>
+        <div class="databot-head">
+          <span class="databot-eye"></span>
+          <span class="databot-eye"></span>
+        </div>
+      </div>
+      <p id="boot-status-text" class="loading-status">Memuat aset permainan...</p>
+      <div class="loading-bar-frame">
+        <div id="boot-bar-fill" class="loading-bar-fill" style="width: 0%;"></div>
+      </div>
+      <span id="boot-percent" class="loading-percent">0%</span>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       1. HOME SCREEN / MAIN MENU (STARDEW-STYLE SCENIC GAME TITLE SCREEN)
+       ========================================================================= -->
+  <section id="home-screen" class="screen hidden">
+    <canvas id="home-bg-canvas" aria-hidden="true"></canvas>
+
+    <header class="home-topbar">
+      <div class="upi-logo-frame">
+        <img src="assets/logo-upi-fpmipa.png" alt="Logo UPI FPMIPA" class="home-upi-logo">
+      </div>
+    </header>
+
+    <main class="home-center-stage">
+      <!-- Game Title Signboard -->
+      <div class="title-signboard">
+        <span class="rivet tl"></span>
+        <span class="rivet tr"></span>
+        <span class="rivet bl"></span>
+        <span class="rivet br"></span>
+
+        <div class="databot-perch" aria-hidden="true">
+          <div class="databot-antenna"></div>
+          <div class="databot-head">
+            <span class="databot-eye"></span>
+            <span class="databot-eye"></span>
+          </div>
+        </div>
+
+        <h1 class="game-logo-title">CYBERROUTE</h1>
+        <div class="game-logo-ribbon">THE NETWORK ARCHITECT</div>
+      </div>
+
+      <!-- Stardew-Style Chunky Menu Plaques (4 Tombol Utama Game) -->
+      <nav class="game-menu-plaques" aria-label="Menu Utama">
+        <button id="btn-start-game" class="menu-plaque plaque-play">
+          <span class="plaque-icon">▶</span>
+          <span class="plaque-label">MULAI BARU</span>
+        </button>
+
+        <button id="btn-open-levels" class="menu-plaque plaque-levels">
+          <span class="plaque-icon">💾</span>
+          <span class="plaque-label">LANJUTKAN</span>
+        </button>
+
+        <button id="btn-open-settings" class="menu-plaque">
+          <span class="plaque-icon">⚙️</span>
+          <span class="plaque-label">PENGATURAN</span>
+        </button>
+
+        <button id="btn-open-howto" class="menu-plaque">
+          <span class="plaque-icon">📖</span>
+          <span class="plaque-label">PANDUAN</span>
+        </button>
+      </nav>
+    </main>
+  </section>
+
+  <!-- =========================================================================
+       2. RPG EXPLORATION SCREEN (2D TOP-DOWN WASD + E)
+       ========================================================================= -->
+  <section id="rpg-screen" class="screen hidden">
+    <header class="rpg-hud">
+      <div class="rpg-hud-left">
+        <span class="hud-chip cyan" id="rpg-map-badge">MARKAS PUSAT</span>
+        <div class="hud-identity">
+          <strong id="rpg-player-name">Teknisi</strong>
+          <span id="rpg-player-rank">Teknisi Magang</span>
+        </div>
+      </div>
+
+      <div class="rpg-hud-center">
+        <span class="mission-label">MISI AKTIF:</span>
+        <span id="rpg-mission-label">Temui Dr. Byte atau masuk ke Pintu Misi 1</span>
+      </div>
+
+      <div class="rpg-hud-right"></div>
+    </header>
+
+    <div class="rpg-stage-wrap">
+      <div class="rpg-viewport">
+        <canvas id="rpg-canvas" width="1280" height="720"></canvas>
+        <div id="screen-fader" class="screen-fader"></div>
+
+        <!-- Floating [E] Interaction Prompt -->
+        <div id="floating-prompt" class="floating-prompt hidden">
+          <span class="prompt-key">E</span>
+          <span id="prompt-text">Bicara</span>
+        </div>
+
+        <!-- RPG Dialogue Box -->
+        <div id="rpg-dialog" class="rpg-dialog hidden">
+          <div class="dialog-avatar-box">
+            <canvas id="dialog-avatar" width="72" height="72"></canvas>
+          </div>
+          <div class="dialog-content">
+            <div class="dialog-header">
+              <strong id="dialog-speaker">Dr. Byte</strong>
+              <span id="dialog-role" class="dialog-role-tag">Mentor Senior</span>
+            </div>
+            <p id="dialog-text"></p>
+            <div class="dialog-footer">
+              <button id="btn-dialog-next" class="btn-dialog-next">[E / Spasi] Lanjut ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="rpg-controls-hint">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Panah: Berjalan</span>
+      <span><kbd>E</kbd> / <kbd>Spasi</kbd>: Bicara &amp; Akses Terminal</span>
+      <span><kbd>Esc</kbd>: Jeda / Pause</span>
+    </footer>
+  </section>
+
+  <!-- =========================================================================
+       3. BLUEPRINT PUZZLE SCREEN (SIMULASI TOPOLOGI JARINGAN)
+       ========================================================================= -->
+  <section id="blueprint-screen" class="screen hidden">
+    <!-- Top HUD -->
+    <header class="bp-topbar">
+      <div class="bp-level-group">
+        <span id="bp-level-badge" class="bp-lvl-pill">MISI 1</span>
+        <div class="bp-title-stack">
+          <strong id="bp-level-title">MISI 1: TOPOLOGI STAR (KANTOR KELURAHAN)</strong>
+          <span id="bp-level-mission">Misi: Hubungkan 5 Klien ke 1 Switch Pusat &amp; Kirim Paket Data</span>
+        </div>
+      </div>
+
+      <div class="bp-meters">
+        <div class="meter-box">
+          <div class="meter-head">
+            <span>ANGGARAN KABEL</span>
+            <strong id="bp-budget-text">0m / 35m</strong>
+          </div>
+          <div class="meter-track">
+            <div id="bp-budget-bar" class="meter-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div id="bp-timer-box" class="timer-box hidden">
+          <span class="timer-label">BATAS WAKTU</span>
+          <strong id="bp-timer-text">60.0s</strong>
+        </div>
+      </div>
+
+      <div class="bp-top-right">
+        <div id="bp-stars-preview" class="stars-pill">☆☆☆</div>
+        <button id="btn-bp-info" class="btn-hud-info" title="Lihat Info & Langkah Misi">? Info Misi</button>
+        <button id="btn-bp-reset" class="btn-hud-reset" title="Ulangi Susunan Kabel">🔄 Reset</button>
+        <button id="btn-bp-back" class="btn-hud-menu">◀ Kembali</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="bp-main">
+      <div class="bp-canvas-area">
+        <canvas id="blueprint-canvas"></canvas>
+
+        <!-- Petunjuk Kontrol Singkat untuk Orang Awam -->
+        <div id="bp-quick-tip" class="bp-quick-tip">
+          🖱️ <strong>Cara Pasang:</strong> Klik titik A lalu titik B (atau seret) &bull; <strong>Hapus:</strong> Klik kanan kabel
+        </div>
+
+        <!-- Sandbox Node Palette (Hanya tampil di Mode Sandbox) -->
+        <div id="sandbox-palette" class="sandbox-palette hidden">
+          <span>TAMBAH PERANGKAT:</span>
+          <button id="sb-add-pc" class="btn-sb">+ PC Klien</button>
+          <button id="sb-add-switch" class="btn-sb">+ Switch</button>
+          <button id="sb-add-server" class="btn-sb">+ Server</button>
+          <button id="sb-toggle-move" class="btn-sb">✋ Geser Perangkat</button>
+          <button id="sb-toggle-break" class="btn-sb warn">✂ Mode Putus Kabel</button>
+        </div>
+
+        <!-- Tombol Uji SPOF & Konfirmasi Khusus Level 1 -->
+        <button id="btn-spof-test" class="btn-spof-alert hidden">
+          ⚡ MATIKAN SWITCH PUSAT (LIHAT KELEMAHAN STAR)
+        </button>
+        <button id="btn-spof-done" class="btn-spof-done hidden">
+          ✅ SAYA PAHAM — SELESAIKAN MISI 1
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Guidance & Action Bar -->
+    <footer class="bp-bottombar">
+      <div id="bp-drbyte-box" class="bp-mentor-box">
+        <div class="mentor-dot-face">
+          <span></span><span></span>
+        </div>
+        <div class="mentor-text">
+          <strong id="bp-drbyte-title">DR. BYTE:</strong>
+          <p id="bp-drbyte-text">Klik titik A lalu titik B (atau seret) untuk memasang kabel.</p>
+        </div>
+      </div>
+
+      <div class="bp-actions-dock">
+        <button id="tool-wire" class="btn-tool active" title="Pasang Kabel">🔌 Pasang Kabel</button>
+        <button id="tool-delete" class="btn-tool" title="Hapus Kabel (atau Klik Kanan)">✂️ Hapus Kabel</button>
+        <button id="tool-tester" class="btn-tool hidden" title="Alat Tester Binary Search">🔍 Alat Tester</button>
+        <button id="btn-bp-hint" class="btn-tool hint">💡 Bantuan (<span id="bp-hint-count">0/3</span>)</button>
+        <button id="btn-bp-test" class="btn-launch-packet">Lengkapi Kabel</button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- =========================================================================
+       4. MODALS (VICTORY + LKPD, BADGES, LEADERBOARD, HOWTO, SETTINGS, CERT)
+       ========================================================================= -->
+
+  <!-- Modal Kemenangan & Refleksi LKPD -->
+  <div id="modal-victory" class="modal-backdrop hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <span class="modal-tag success">MISI SELESAI!</span>
+        <h2 id="vic-title">Topologi Berhasil Diuji</h2>
+      </div>
+
+      <div class="vic-summary">
+        <div id="vic-stars" class="vic-stars">★★★</div>
+        <p id="vic-rank" class="vic-rank">Pangkat: Teknisi Junior</p>
+        <p id="vic-score" class="vic-score">Efisiensi Anggaran: 28m / 35m &bull; Zero Packet Drop</p>
+        <div id="vic-badges" class="vic-badges"></div>
+      </div>
+
+      <div class="lkpd-box">
+        <h3>📝 KARTU REFLEKSI SISWA (LKPD)</h3>
+        <div id="vic-lkpd-questions" class="lkpd-list"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-vic-retry" class="btn-cyber-secondary">🔁 Ulangi Level</button>
+        <button id="btn-vic-cert" class="btn-cyber-gold hidden">🎓 Lihat Sertifikat Kelulusan</button>
+        <button id="btn-vic-next" class="btn-cyber-primary">Lanjut ke Peta ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Pilih Misi / Level Select -->
+  <div id="modal-levels" class="modal-backdrop hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <span class="modal-tag">PETA PROGRES MISI</span>
+        <h2>🗺️ Pilih Lokasi Misi CyberCity</h2>
+      </div>
+      <div class="level-cards-grid modal-level-grid">
+        <button class="level-preview-card" id="card-level-1" data-level="1">
+          <span class="lvl-badge l1">M1</span>
+          <div class="lvl-info">
+            <strong>MISI 1: TOPOLOGI STAR</strong>
+            <small>Kantor Kelurahan &bull; Maks. 35m</small>
+            <span class="lvl-status" id="card-status-1">☆☆☆ (SIAP)</span>
+          </div>
+        </button>
+
+        <button class="level-preview-card locked" id="card-level-2" data-level="2">
+          <span class="lvl-badge l2">M2</span>
+          <div class="lvl-info">
+            <strong>MISI 2: TOPOLOGI BUS</strong>
+            <small>Pabrik Otomasi &bull; Maks. 25m</small>
+            <span class="lvl-status" id="card-status-2">🔒 TERKUNCI</span>
+          </div>
+        </button>
+
+        <button class="level-preview-card locked" id="card-level-3" data-level="3">
+          <span class="lvl-badge l3">M3</span>
+          <div class="lvl-info">
+            <strong>MISI 3: TOPOLOGI MESH</strong>
+            <small>Kantor Bank &bull; Maks. 50m</small>
+            <span class="lvl-status" id="card-status-3">🔒 TERKUNCI</span>
+          </div>
+        </button>
+
+        <button class="level-preview-card locked" id="card-level-4" data-level="4">
+          <span class="lvl-badge l4">M4</span>
+          <div class="lvl-info">
+            <strong>MISI 4: TOPOLOGI HYBRID</strong>
+            <small>Rumah Sakit &bull; Maks. 120m (60 Detik)</small>
+            <span class="lvl-status" id="card-status-4">🔒 TERKUNCI</span>
+          </div>
+        </button>
+
+        <button class="level-preview-card locked sandbox-card" id="card-sandbox" data-level="sandbox">
+          <span class="lvl-badge lsb">LAB</span>
+          <div class="lvl-info">
+            <strong>LAB BEBAS (SANDBOX)</strong>
+            <small>Rancang Jaringan Tanpa Batas</small>
+            <span class="lvl-status" id="card-status-sandbox">🔒 SELESAIKAN MISI 4</span>
+          </div>
+        </button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cyber-primary btn-close-modal" data-modal="modal-levels">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ruang Lencana -->
+  <div id="modal-badges" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="modal-tag">KOLEKSI PENGHARGAAN</span>
+        <h2>🎖️ Ruang Lencana Teknisi</h2>
+      </div>
+      <div id="badges-grid" class="badges-grid"></div>
+      <div class="modal-actions">
+        <button class="btn-cyber-primary btn-close-modal" data-modal="modal-badges">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Papan Peringkat Digital -->
+  <div id="modal-leaderboard" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="modal-tag">DAFTAR NILAI TEKNISI</span>
+        <h2>🏆 Papan Peringkat</h2>
+        <p id="leaderboard-sync-status" class="lb-sync-status">Memuat papan peringkat...</p>
+      </div>
+      <div class="table-wrap">
+        <table class="cyber-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Nama Siswa</th>
+              <th>Pangkat</th>
+              <th>Bintang</th>
+              <th>Lencana</th>
+              <th>Nilai</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-body"></tbody>
+        </table>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cyber-primary btn-close-modal" data-modal="modal-leaderboard">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Cara Bermain -->
+  <div id="modal-howto" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="modal-tag">PANDUAN BERMAIN</span>
+        <h2>📖 Cara Bermain CyberRoute</h2>
+      </div>
+      <div class="howto-content">
+        <div class="howto-item">
+          <strong>1. Eksplorasi Peta (Mode RPG):</strong>
+          <p>Gunakan tombol <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> atau panah untuk berjalan mengelilingi Markas Pusat dan gedung misi. Tekan <kbd>E</kbd> atau <kbd>Spasi</kbd> untuk berbicara dengan Dr. Byte, NPC instansi, dan mengakses Meja Terminal Jaringan.</p>
+        </div>
+        <div class="howto-item">
+          <strong>2. Merancang Kabel (Mode Blueprint):</strong>
+          <p>Klik-tahan-seret atau klik dari perangkat satu ke perangkat lain untuk memasang kabel. Perhatikan <em>Cable Budget Meter</em> di atas layar agar tidak melebihi anggaran.</p>
+        </div>
+        <div class="howto-item">
+          <strong>3. Menguji &amp; Troubleshooting:</strong>
+          <p>Tekan <strong>Uji Transmisi</strong> untuk menjalankan kurir Data-Bot. Pada Level 2 (Bus), gunakan <strong>Alat Tester</strong> dari titik tengah (<em>binary search</em>) untuk melacak lokasi kabel yang putus sebelum menggantinya.</p>
+        </div>
+        <div class="howto-item">
+          <strong>4. Progres Berjenjang:</strong>
+          <p>Selesaikan Level 1 (Star) &rarr; Level 2 (Bus) &rarr; Level 3 (Mesh) &rarr; Level 4 (Hybrid 60 detik) untuk membuka Mode Sandbox dan meraih Sertifikat Master Arsitek Jaringan.</p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cyber-primary btn-close-modal" data-modal="modal-howto">Mengerti, Ayo Main!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Pengaturan -->
+  <div id="modal-settings" class="modal-backdrop hidden">
+    <div class="modal-card small">
+      <div class="modal-head">
+        <span class="modal-tag">KONFIGURASI</span>
+        <h2>⚙️ Pengaturan Game</h2>
+      </div>
+      <div class="settings-list">
+        <div class="setting-row">
+          <label for="setting-music-volume">Volume Musik</label>
+          <input type="range" id="setting-music-volume" min="0" max="100" value="60">
+        </div>
+        <div class="setting-row">
+          <label for="setting-sfx-volume">Volume SFX</label>
+          <input type="range" id="setting-sfx-volume" min="0" max="100" value="75">
+        </div>
+        <div class="setting-row">
+          <span>Tampilan Layar Penuh</span>
+          <button id="setting-fullscreen" class="btn-cyber-secondary btn-sm">⛶ Layar Penuh</button>
+        </div>
+        <div class="setting-row danger-zone">
+          <span>Hapus Progres &amp; Mulai Ulang</span>
+          <button id="setting-reset-progress" class="btn-cyber-danger btn-sm">🗑️ Reset Progres</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cyber-primary btn-close-modal" data-modal="modal-settings">Simpan &amp; Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Sertifikat Kelulusan Digital -->
+  <div id="modal-certificate" class="modal-backdrop hidden">
+    <div class="modal-card wide">
+      <div id="certificate-printable" class="certificate-frame">
+        <div class="cert-corner tl"></div>
+        <div class="cert-corner tr"></div>
+        <div class="cert-corner bl"></div>
+        <div class="cert-corner br"></div>
+        <p class="cert-org">CYBERCITY INFRASTRUCTURE BUREAU &bull; PTIK UPI</p>
+        <h2 class="cert-heading">SERTIFIKAT KELULUSAN</h2>
+        <p class="cert-sub">Dengan bangga diberikan kepada:</p>
+        <h3 id="cert-student-name" class="cert-name">Nama Siswa</h3>
+        <p class="cert-body">
+          Telah berhasil menuntaskan seluruh misi perancangan dan pengujian topologi jaringan komputer
+          (Star, Bus, Mesh, dan Hybrid) serta berhak menyandang gelar:
+        </p>
+        <div class="cert-title-badge">MASTER ARSITEK JARINGAN</div>
+        <div class="cert-meta">
+          <span>Total Bintang: <strong id="cert-stars">12 / 12</strong></span>
+          <span>Tanggal: <strong id="cert-date">-</strong></span>
+          <span>Mentor: <strong>Dr. Byte</strong></span>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-cert-download" class="btn-cyber-gold">💾 Simpan Sertifikat (PNG)</button>
+        <button id="btn-cert-print" class="btn-cyber-secondary">🖨️ Cetak</button>
+        <button class="btn-cyber-primary btn-close-modal" data-modal="modal-certificate">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Registrasi Nama Teknisi (Wajib Diisi Sebelum Masuk) -->
+  <div id="modal-name-prompt" class="modal-backdrop hidden">
+    <div class="modal-card small game-plaque-modal">
+      <div class="modal-head">
+        <span class="modal-tag">SURAT PENUGASAN</span>
+        <h2>Registrasi Teknisi Baru</h2>
+      </div>
+      <p class="modal-subtext">
+        Masukkan nama lengkap Anda untuk dicatat pada kartu tugas dan sertifikat kelulusan.
+      </p>
+      <div class="modal-input-group">
+        <label for="student-name-input">Nama Teknisi / Siswa</label>
+        <input type="text" id="student-name-input" maxlength="28" placeholder="Ketik nama lengkap Anda..." autocomplete="off">
+        <span id="name-error-msg" class="input-error hidden">Nama teknisi wajib diisi sebelum memulai permainan.</span>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cyber-secondary btn-close-modal" data-modal="modal-name-prompt">Batal</button>
+        <button id="btn-confirm-name" class="btn-cyber-primary">Lanjutkan ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       1B. STORY CUTSCENE SCREEN (ANIMASI CERITA PEMBUKAAN LAYAR PENUH)
+       ========================================================================= -->
+  <section id="story-screen" class="screen hidden">
+    <canvas id="story-bg-canvas" aria-hidden="true"></canvas>
+
+    <div class="story-topbar">
+      <button id="btn-story-skip" class="btn-story-skip">Lewati Story ▶▶</button>
+    </div>
+
+    <!-- Bagian A: Narasi Pembukaan ala Film (Tengah Layar) -->
+    <div id="story-cinema-box" class="story-cinema-box">
+      <div class="story-cinema-inner">
+        <p id="story-cinema-text" class="story-cinema-text"></p>
+        <button id="btn-story-cinema-next" class="btn-dialog-next cinema-next">[SPASI] Lanjut ▶</button>
+      </div>
+    </div>
+
+    <!-- Bagian B: Dialog Perkenalan Karakter -->
+    <div id="story-dialog-box" class="story-dialog-box hidden">
+      <div class="story-avatar-frame">
+        <canvas id="story-avatar" width="88" height="88"></canvas>
+      </div>
+      <div class="story-dialog-body">
+        <div class="story-dialog-head">
+          <strong id="story-speaker">Dr. Byte</strong>
+          <span id="story-role" class="dialog-role-tag">Kepala Arsitek</span>
+        </div>
+        <p id="story-text" class="story-text"></p>
+        <div class="story-dialog-foot">
+          <button id="btn-story-next" class="btn-dialog-next">[SPASI] Skip / Lanjut ▶</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Layar Loading Game -->
+  <div id="loading-screen" class="loading-overlay hidden">
+    <div class="loading-box">
+      <div class="loading-bot-wrap" aria-hidden="true">
+        <div class="databot-antenna"></div>
+        <div class="databot-head">
+          <span class="databot-eye"></span>
+          <span class="databot-eye"></span>
+        </div>
+      </div>
+      <p id="loading-status-text" class="loading-status">Memuat peta CyberCity...</p>
+      <div class="loading-bar-frame">
+        <div id="loading-bar-fill" class="loading-bar-fill" style="width: 0%;"></div>
+      </div>
+      <span id="loading-percent" class="loading-percent">0%</span>
+    </div>
+  </div>
+
+  <!-- Modal Panduan Awal di Dalam Game -->
+  <div id="modal-ingame-guide" class="modal-backdrop hidden">
+    <div class="modal-card game-plaque-modal">
+      <div class="modal-head">
+        <span class="modal-tag">PANDUAN KONTROL</span>
+        <h2>Petunjuk Dasar Permainan</h2>
+      </div>
+      <div class="howto-content">
+        <div class="howto-item">
+          <strong>1. Berjalan di Peta</strong>
+          <p>Tekan <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> atau panah keyboard untuk bergerak.</p>
+        </div>
+        <div class="howto-item">
+          <strong>2. Interaksi &amp; Terminal</strong>
+          <p>Dekati Dr. Byte, NPC, pintu misi, atau Meja Terminal lalu tekan <kbd>E</kbd> atau <kbd>Spasi</kbd>.</p>
+        </div>
+        <div class="howto-item">
+          <strong>3. Tarik Kabel Jaringan</strong>
+          <p>Gunakan mouse untuk menarik kabel sesuai anggaran meteran, lalu klik <strong>Uji Transmisi</strong>.</p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-close-ingame-guide" class="btn-cyber-primary">Siap Bertugas ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Game Pause (Stardew × CyberRoute Plaque) -->
+  <div id="modal-pause" class="modal-backdrop hidden">
+    <div class="pause-card-stardew" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="pause-header-row">
+        <h2 id="pause-title">JEDA PERMAINAN</h2>
+        <span class="pause-esc-key">ESC</span>
+      </div>
+
+      <div class="pause-profile-box">
+        <div class="pause-avatar-frame">
+          <canvas id="pause-avatar" width="56" height="56"></canvas>
+        </div>
+        <div class="pause-profile-meta">
+          <strong id="pause-player-info">Teknisi: -</strong>
+          <span id="pause-rank-info">Teknisi Magang</span>
+          <span id="pause-stars-info" class="pause-stars">★ 0 / 12 Bintang</span>
+        </div>
+      </div>
+
+      <div class="pause-menu-stack">
+        <button id="btn-pause-resume" class="pause-plaque-btn primary">
+          <span class="p-ico">▶</span>
+          <span class="p-txt">LANJUTKAN</span>
+        </button>
+        <button id="btn-pause-restart" class="pause-plaque-btn">
+          <span class="p-ico">🔄</span>
+          <span class="p-txt">MULAI ULANG</span>
+        </button>
+        <button id="btn-pause-settings" class="pause-plaque-btn">
+          <span class="p-ico">⚙️</span>
+          <span class="p-txt">PENGATURAN</span>
+        </button>
+        <button id="btn-pause-mainmenu" class="pause-plaque-btn danger">
+          <span class="p-ico">🏠</span>
+          <span class="p-txt">MAIN MENU</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Info Misi & Diagnosis (Opsional dari Tombol ? Info Misi) -->
+  <div id="modal-bp-info" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="modal-tag">RINGKASAN MISI</span>
+        <h2>📋 Panduan &amp; Diagnosis Topologi</h2>
+      </div>
+
+      <div class="bp-info-modal-body">
+        <ul id="diag-checklist" class="diag-checklist"></ul>
+
+        <div class="diag-stats" style="margin-top: 10px;">
+          <div class="diag-row">
+            <span>Bentuk Topologi</span>
+            <strong id="diag-topology-type">Star (Bintang)</strong>
+          </div>
+          <div class="diag-row">
+            <span>Jalur Data</span>
+            <strong id="diag-hop-status">Belum Terhubung</strong>
+          </div>
+          <div class="diag-row">
+            <span>Status Kabel</span>
+            <strong id="diag-cable-status">Menunggu Rancangan</strong>
+          </div>
+          <div class="diag-row">
+            <span>Status Pengiriman</span>
+            <strong id="diag-delivery-status">Siap Diuji</strong>
+          </div>
+        </div>
+
+        <div id="diag-principle-box" class="diag-card info">
+          <strong>💡 PRINSIP KERJA:</strong>
+          <p id="diag-principle-text">Tarik kabel dari setiap komputer klien ke Switch pusat di tengah ruangan.</p>
+        </div>
+
+        <div id="diag-warning-box" class="diag-card danger">
+          <strong>⚠️ KELEMAHAN JARINGAN:</strong>
+          <p id="diag-warning-text">Amati apa yang terjadi jika satu kabel klien putus dibanding jika Switch pusat yang mati.</p>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-cyber-primary btn-close-modal" data-modal="modal-bp-info">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notifikasi Lencana / Achievement Terbuka -->
+  <div id="badge-toast" class="badge-toast hidden" aria-live="polite"></div>
+
+  <!-- Modular Game Scripts -->
+  <script src="js/audio.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
