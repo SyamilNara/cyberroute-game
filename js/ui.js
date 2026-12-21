@@ -311,7 +311,7 @@ class UIManager {
 
   _saveToLeaderboard() {
     const entry = this._buildMyLeaderboardEntry();
-    if (!entry) return;
+    if (!entry) return Promise.resolve(null);
     try {
       const list = JSON.parse(localStorage.getItem(this.LB_KEY) || '[]');
       const merged = this._mergeLeaderboardEntries(list, [entry]);
@@ -321,27 +321,36 @@ class UIManager {
     }
 
     if (typeof fetch === 'function' && (location.protocol === 'http:' || location.protocol === 'https:')) {
-      fetch('/api/leaderboard', {
+      this._lastSyncError = null;
+      const req = fetch('/api/leaderboard', {
         method: 'POST',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(entry)
       })
-        .then((res) => (res.ok ? res.json() : null))
+        .then(async (res) => {
+          if (!res.ok) throw new Error(`POST HTTP ${res.status}`);
+          return res.json();
+        })
         .then((data) => {
           if (data && Array.isArray(data.entries)) {
+            this._lastCloudMode = data.mode;
             try {
-              const localList = JSON.parse(localStorage.getItem(this.LB_KEY) || '[]');
-              const merged = this._mergeLeaderboardEntries(localList, data.entries);
-              localStorage.setItem(this.LB_KEY, JSON.stringify(merged));
+              localStorage.setItem(this.LB_KEY, JSON.stringify(data.entries));
             } catch (_) {
               // Abaikan
             }
           }
+          return data;
         })
-        .catch(() => {
-          // Tetap aman secara lokal jika offline
+        .catch((err) => {
+          this._lastSyncError = err && err.message ? err.message : 'Gagal kirim';
+          return null;
         });
+      this._pendingSavePromise = req;
+      return req;
     }
+    return Promise.resolve(null);
   }
 
   showScreen(screenName) {
@@ -621,30 +630,50 @@ class UIManager {
     paintRows(localList);
 
     if (typeof fetch === 'function' && (location.protocol === 'http:' || location.protocol === 'https:')) {
-      if (statusEl) statusEl.textContent = 'Menyinkronkan skor kelas...';
-      fetch('/api/leaderboard', { cache: 'no-store' })
+      if (statusEl) statusEl.textContent = 'Menyinkronkan skor ke database Cloud...';
+      const waitPending = this._pendingSavePromise ? this._pendingSavePromise.catch(() => null) : Promise.resolve(null);
+      waitPending
+        .then(() => fetch('/api/leaderboard', { cache: 'no-store' }))
         .then(async (res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           return res.json();
         })
-        .then((data) => {
+        .then(async (data) => {
           if (!data || !Array.isArray(data.entries)) {
             if (statusEl) statusEl.textContent = '💻 Mode Lokal (Skor tersimpan di perangkat ini)';
             return;
           }
-          const merged = this._mergeLeaderboardEntries(localList, data.entries);
+          let cloudEntries = data.entries;
+          const myEntry = this._buildMyLeaderboardEntry();
+          if (myEntry && myEntry.score > 0) {
+            const found = cloudEntries.find((r) => String(r.name || '').trim().toLowerCase() === myEntry.name.toLowerCase());
+            if (!found || myEntry.score > (Number(found.score) || 0)) {
+              const postData = await this._saveToLeaderboard();
+              if (postData && Array.isArray(postData.entries)) {
+                cloudEntries = postData.entries;
+                data.mode = postData.mode || data.mode;
+              }
+            }
+          }
+          const finalRows = data.mode === 'cloud'
+            ? cloudEntries
+            : this._mergeLeaderboardEntries(localList, cloudEntries);
           try {
-            localStorage.setItem(this.LB_KEY, JSON.stringify(merged));
+            localStorage.setItem(this.LB_KEY, JSON.stringify(finalRows));
           } catch (_) {
             // Abaikan
           }
-          paintRows(merged);
+          paintRows(finalRows);
           if (statusEl) {
-            statusEl.textContent = data.mode === 'cloud'
-              ? '🌐 Terhubung ke Papan Peringkat Global (Cloud)'
-              : (data.warning
+            if (data.mode === 'cloud') {
+              statusEl.textContent = this._lastSyncError
+                ? `🌐 Cloud aktif, namun unggah terakhir gagal (${this._lastSyncError})`
+                : '🌐 Terhubung ke Papan Peringkat Global (Cloud)';
+            } else {
+              statusEl.textContent = data.warning
                 ? `⚠️ Koneksi Database Gagal (${data.warning}) — cek env KV/Upstash lalu Redeploy`
-                : '🌐 Server Sementara (Env KV/Upstash belum terbaca — klik Redeploy di Vercel)');
+                : '🌐 Server Sementara (Env KV/Upstash belum terbaca — klik Redeploy di Vercel)';
+            }
           }
         })
         .catch((err) => {

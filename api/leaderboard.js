@@ -79,6 +79,23 @@ function mergeUpsert(list, entry) {
   return next.slice(0, 30);
 }
 
+async function readRequestBody(req) {
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') {
+      try { return JSON.parse(req.body); } catch (_) { return {}; }
+    }
+    return req.body;
+  }
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      try { resolve(raw ? JSON.parse(raw) : {}); } catch (_) { resolve({}); }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const cfg = getRedisConfig();
@@ -98,14 +115,7 @@ module.exports = async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
-    let body = req.body;
-    if (typeof body === 'string') {
-      try {
-        body = JSON.parse(body);
-      } catch (_) {
-        body = {};
-      }
-    }
+    const body = await readRequestBody(req);
 
     const entry = sanitizeEntry(body);
     if (!entry) {
