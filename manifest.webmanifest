@@ -1,0 +1,16 @@
+{
+  "name": "CyberRoute: The Network Architect",
+  "short_name": "CyberRoute",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#060d1f",
+  "theme_color": "#0b1120",
+  "icons": [
+    {
+      "src": "assets/logo-upi-fpmipa.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

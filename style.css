@@ -760,6 +760,17 @@ html, body {
   display: none;
 }
 
+:fullscreen .fs-toggle-btn,
+:-webkit-full-screen .fs-toggle-btn {
+  display: none !important;
+}
+
+@media (display-mode: fullscreen), (display-mode: standalone) {
+  .fs-toggle-btn {
+    display: none !important;
+  }
+}
+
 .btn-rpg-pause {
   padding: 6px 12px;
   border-radius: 6px;
@@ -2552,151 +2563,433 @@ kbd {
   }
 }
 
-/* Khusus layar HP Landscape (tinggi layar pendek ~360px-520px) */
-@media (max-height: 520px) {
+/* Khusus layar HP Landscape (tinggi layar pendek ~360px-540px) */
+@media (max-height: 540px) {
+  /* 1. Home Screen proporsional */
   #home-screen {
-    padding: 8px 16px;
+    padding: 6px 14px;
   }
-  .home-logo {
-    height: 28px;
+  .home-upi-logo {
+    height: 18px;
   }
-  .home-title {
-    font-size: clamp(22px, 4.5vw, 34px);
-    margin-bottom: 2px;
+  .upi-logo-frame {
+    padding: 2px 6px;
   }
-  .home-subtitle {
-    font-size: 12px;
-    margin-bottom: 8px;
-  }
-  .home-actions {
+  .home-center-stage {
     gap: 8px;
-    max-width: 520px;
   }
-  .btn-game-primary, .btn-game-secondary {
-    padding: 9px 14px;
+  .title-signboard {
+    padding: 10px 26px 10px;
+    border-width: 3px;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 2px #334155, 0 5px 0 #070b14, 0 10px 20px rgba(0, 0, 0, 0.6);
+  }
+  .databot-perch {
+    transform: scale(0.68);
+    top: -24px;
+    right: 12px;
+  }
+  .game-logo-title {
+    font-size: clamp(18px, 3vw, 26px);
+    letter-spacing: 2px;
+  }
+  .game-logo-ribbon {
+    margin-top: 5px;
+    padding: 3px 12px;
+    font-size: 8px;
+    letter-spacing: 1.2px;
+    border-width: 2px;
+  }
+  .save-nameplate {
+    padding: 4px 10px;
+    gap: 8px;
+    border-bottom-width: 3px;
+  }
+  .save-nameplate label {
+    font-size: 9px;
+  }
+  .save-nameplate input {
+    width: 160px;
+    padding: 3px 8px;
     font-size: 11px;
   }
+  .game-menu-plaques {
+    gap: 8px;
+  }
+  .menu-plaque {
+    width: 102px;
+    padding: 7px 6px 6px;
+    gap: 3px;
+    border-width: 2px;
+    border-bottom-width: 4px;
+    border-radius: 8px;
+  }
+  .plaque-icon {
+    font-size: 16px;
+  }
+  .plaque-label {
+    font-size: 7.5px;
+  }
+  .home-footer {
+    font-size: 9.5px;
+  }
+
+  /* 2. Layar Story & Narasi Film */
+  .story-topbar {
+    padding: 6px 12px;
+  }
+  .btn-story-skip {
+    padding: 5px 10px;
+    font-size: 8px;
+    border-width: 2px;
+    border-bottom-width: 3px;
+  }
+  .story-cinema-box {
+    padding: 16px 28px;
+  }
+  .story-cinema-inner {
+    gap: 14px;
+  }
+  .story-cinema-text {
+    font-size: clamp(14px, 2.2vw, 18px);
+    line-height: 1.45;
+    min-height: 44px;
+  }
+  .story-dialog-box {
+    left: 14px;
+    right: 14px;
+    bottom: 8px;
+    padding: 8px 12px;
+    gap: 10px;
+    border-width: 3px;
+  }
+  .story-avatar-frame {
+    width: 52px;
+    height: 52px;
+    border-width: 2px;
+  }
+  .story-avatar-frame canvas {
+    width: 100%;
+    height: 100%;
+  }
+  .story-dialog-body {
+    gap: 4px;
+  }
+  .story-dialog-head strong {
+    font-size: 10px;
+  }
+  .story-text {
+    font-size: 12.5px;
+    line-height: 1.35;
+    min-height: 32px;
+  }
+
+  /* 3. Layar Eksplorasi RPG — Maksimalkan area peta */
   .rpg-hud {
-    height: 44px;
-    padding: 4px 12px;
+    height: 34px;
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .hud-chip.cyan {
+    padding: 3px 6px;
+    font-size: 7.5px;
+    border-width: 1.5px;
   }
   .hud-identity strong {
-    font-size: 12px;
+    font-size: 11px;
   }
   .hud-identity span {
-    font-size: 10px;
+    font-size: 9px;
   }
   .rpg-hud-center {
-    padding: 4px 10px;
-    font-size: 12px;
+    padding: 2px 8px;
+    gap: 6px;
+    font-size: 11px;
+    max-width: 44vw;
+    white-space: nowrap;
+    overflow: hidden;
+    border-width: 1.5px;
+  }
+  #rpg-mission-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mission-label {
+    font-size: 7.5px;
+    flex-shrink: 0;
+  }
+  .btn-rpg-pause {
+    padding: 3px 8px;
+    font-size: 7.5px;
+    border-width: 1.5px;
+    border-bottom-width: 3px;
   }
   .rpg-stage-wrap {
-    padding: 4px 8px;
+    padding: 2px 6px;
   }
   .rpg-viewport {
-    width: min(100%, calc((100dvh - 74px) * 16 / 9));
+    width: min(100%, calc((100dvh - 54px) * 16 / 9));
+    border-width: 1px;
+    border-radius: 6px;
   }
   .rpg-controls-hint {
-    height: 24px;
+    height: 18px;
+    font-size: 9.5px;
+    padding: 0 8px;
+  }
+  .floating-prompt {
+    padding: 3px 8px;
     font-size: 10px;
-    padding: 0 10px;
+    gap: 5px;
+    border-width: 1.5px;
+  }
+  .prompt-key {
+    font-size: 9.5px;
+    padding: 1px 5px;
   }
   .rpg-dialog {
     left: 12px;
     right: 12px;
-    bottom: 8px;
-    padding: 8px 12px;
+    bottom: 6px;
+    padding: 7px 10px;
     gap: 10px;
+    border-width: 3px;
   }
-  .dialog-avatar-box canvas {
+  .dialog-avatar-box {
     width: 48px;
     height: 48px;
+    border-width: 2px;
   }
-  .rpg-dialog p {
-    font-size: 13px;
-    line-height: 1.35;
+  .dialog-avatar-box canvas {
+    width: 100%;
+    height: 100%;
   }
-  .bp-topbar {
-    height: 44px;
+  .dialog-content {
+    gap: 3px;
+  }
+  .dialog-header strong {
+    font-size: 9.5px;
+  }
+  .dialog-role-tag {
+    font-size: 9px;
+    padding: 1px 6px;
+  }
+  #dialog-text {
+    font-size: 12px;
+    line-height: 1.32;
+    min-height: 28px;
+  }
+  .btn-dialog-next {
     padding: 4px 10px;
+    font-size: 8px;
+    border-bottom-width: 3px;
+  }
+
+  /* 4. Layar Simulasi Kabel (Blueprint) — Rampingkan bar atas/bawah agar kanvas lega */
+  .bp-topbar {
+    height: 36px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .bp-level-group {
+    gap: 6px;
+    max-width: 30vw;
+    flex: 1 1 auto;
+  }
+  .bp-lvl-pill {
+    padding: 3px 6px;
+    font-size: 8px;
+    border-width: 1.5px;
+    flex-shrink: 0;
+  }
+  .bp-title-stack {
+    min-width: 0;
   }
   .bp-title-stack strong {
-    font-size: 12px;
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .bp-title-stack span {
-    font-size: 10px;
+    font-size: 8.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .bp-main {
-    padding: 4px 8px;
+  .bp-meters {
+    gap: 6px;
+    flex-shrink: 0;
   }
-  .bp-bottombar {
-    min-height: 54px;
-    padding: 5px 10px;
-    gap: 8px;
+  .meter-box {
+    width: 118px;
+    padding: 3px 7px;
+    border-radius: 6px;
   }
-  .bp-mentor-recall {
-    padding: 5px 8px;
+  .meter-head {
+    font-size: 8.5px;
+    margin-bottom: 2px;
   }
-  .bp-mentor-recall p {
+  .meter-track {
+    height: 5px;
+  }
+  .timer-box {
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .timer-label {
+    font-size: 7px;
+  }
+  .timer-box strong {
     font-size: 11px;
   }
-  .bp-actions-dock {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    max-width: 62vw;
+  .bp-top-right {
+    gap: 4px;
+    flex-shrink: 0;
   }
-  .btn-tool {
-    padding: 6px 8px;
-    font-size: 11px;
+  .stars-pill {
+    font-size: 9px;
+    padding: 2px 5px;
+  }
+  .btn-hud-info, .btn-hud-reset, .bp-topbar .btn-hud-menu {
+    padding: 4px 7px;
+    font-size: 9px;
     white-space: nowrap;
   }
+  .bp-main {
+    padding: 2px 6px;
+  }
+  .bp-quick-tip {
+    font-size: 9px;
+    padding: 2px 8px;
+    top: 4px;
+  }
+  .bp-bottombar {
+    min-height: 42px;
+    height: 42px;
+    padding: 3px 8px;
+    gap: 6px;
+  }
+  .bp-mentor-recall {
+    flex: 0 1 34vw;
+    max-width: 34vw;
+    padding: 3px 7px;
+    gap: 6px;
+    border-radius: 7px;
+  }
+  .mentor-dot-face {
+    width: 22px;
+    height: 22px;
+    gap: 3px;
+  }
+  .mentor-dot-face span {
+    width: 3.5px;
+    height: 3.5px;
+  }
+  .mentor-text strong {
+    font-size: 8.5px;
+  }
+  .mentor-text p {
+    font-size: 9.5px;
+  }
+  .recall-pill {
+    display: none;
+  }
+  .bp-actions-dock {
+    flex: 1;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+  }
+  .btn-tool {
+    padding: 5px 7px;
+    font-size: 9.5px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+  .btn-tool.tool-highlight-bold {
+    font-size: 10px;
+  }
   .btn-launch-packet {
-    padding: 7px 12px;
-    font-size: 11px;
+    padding: 5px 10px;
+    font-size: 9.5px;
+    border-radius: 6px;
     white-space: nowrap;
   }
   .sandbox-palette {
-    top: 6px;
-    padding: 4px 8px;
+    top: 4px;
+    padding: 3px 8px;
     gap: 5px;
+    font-size: 8.5px;
   }
   .btn-sb {
-    padding: 3px 6px;
-    font-size: 10px;
+    padding: 2px 6px;
+    font-size: 9px;
+  }
+  .bp-dialog-overlay {
+    padding: 10px;
+  }
+  .bp-dialog-card {
+    padding: 8px 12px;
+    gap: 10px;
+    border-width: 3px;
+  }
+  .bp-dialog-headline {
+    font-size: 11.5px;
+  }
+  #bp-dialog-text {
+    font-size: 11.5px;
+    line-height: 1.35;
+    margin-bottom: 5px;
+  }
+
+  /* 5. Modal & Toast Ringkas */
+  .modal-backdrop {
+    padding: 10px;
   }
   .modal-card {
     max-height: 92dvh;
-    padding: 14px 16px;
+    padding: 12px 14px;
+    border-width: 3px;
+  }
+  .modal-head {
+    margin-bottom: 8px;
+  }
+  .modal-tag {
+    font-size: 7.5px;
+    padding: 2px 8px;
+    margin-bottom: 4px;
+  }
+  .modal-head h2 {
+    font-size: 12px;
   }
   .pause-card-stardew {
     max-height: 92dvh;
     overflow-y: auto;
-    padding: 14px 16px;
-  }
-  .bp-dialog-card {
-    padding: 10px 14px;
-    gap: 10px;
-  }
-  .bp-dialog-card .dialog-avatar-box canvas {
-    width: 52px;
-    height: 52px;
-  }
-  .story-dialog-box {
-    left: 16px;
-    right: 16px;
-    bottom: 10px;
-    padding: 10px 14px;
-  }
-  .story-cinema-text {
-    font-size: clamp(16px, 2.5vw, 22px);
-    min-height: 60px;
+    padding: 12px 14px;
   }
   .badge-toast {
-    bottom: 10px;
-    right: 10px;
-    min-width: 240px;
-    max-width: 310px;
-    padding: 8px 12px;
+    bottom: 8px;
+    right: 8px;
+    min-width: 220px;
+    max-width: 290px;
+    padding: 7px 10px;
+    gap: 8px;
+  }
+  .roblox-badge-emblem {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+  }
+  .roblox-badge-eyebrow {
+    font-size: 7.5px;
+  }
+  .badge-toast strong {
+    font-size: 11.5px;
+  }
+  .badge-toast p {
+    font-size: 9.5px;
   }
 }
 

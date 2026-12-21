@@ -660,6 +660,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       runLoadingTransition(launchTarget);
     }
+    requestMobileFullscreen();
   };
 
   // Home Screen & Story Buttons
@@ -680,6 +681,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-close-ingame-guide')?.addEventListener('click', () => {
     audio.playInteract();
     ui.closeModal('modal-ingame-guide');
+    requestMobileFullscreen();
   });
 
   // Kartu preview level di Modal Pilih Misi
@@ -690,6 +692,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       ui.closeModal('modal-levels');
+      requestMobileFullscreen();
       if (!ui.state.playerName) {
         beginEntryFlow(`map${lvl}`);
       } else {
@@ -703,6 +706,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     ui.closeModal('modal-levels');
+    requestMobileFullscreen();
     if (!ui.state.playerName) {
       beginEntryFlow('sandbox');
       return;
@@ -745,19 +749,69 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Audio & Fullscreen Controls
+  const isMobileTouchDevice = () => {
+    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+    const smallTouch = (navigator.maxTouchPoints > 0) && Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 950;
+    return Boolean(coarse || smallTouch);
+  };
+
+  const requestMobileFullscreen = () => {
+    if (!isMobileTouchDevice()) return;
+    const el = document.documentElement;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (typeof req === 'function') {
+        try {
+          Promise.resolve(req.call(el))
+            .then(() => {
+              window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
+            })
+            .catch(() => {});
+        } catch (_) {}
+      }
+    } else {
+      window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
+    }
+  };
+
   const toggleMute = () => {
     audio.toggleMute();
     syncAudioButtons();
   };
   const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (typeof req === 'function') {
+        try {
+          Promise.resolve(req.call(el))
+            .then(() => {
+              if (isMobileTouchDevice()) {
+                window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
+              }
+            })
+            .catch(() => {});
+        } catch (_) {}
+      }
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+      if (typeof exit === 'function') {
+        try { Promise.resolve(exit.call(document)).catch(() => {}); } catch (_) {}
+      }
     }
   };
 
   document.getElementById('setting-fullscreen')?.addEventListener('click', toggleFullscreen);
+  document.getElementById('btn-rpg-fullscreen')?.addEventListener('click', () => {
+    audio.playInteract();
+    toggleFullscreen();
+  });
+  document.getElementById('btn-bp-fullscreen')?.addEventListener('click', () => {
+    audio.playInteract();
+    toggleFullscreen();
+  });
 
   musicSlider?.addEventListener('input', (e) => {
     audio.setMusicVolume(Number(e.target.value) / 100);
@@ -1186,12 +1240,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   const rotateOverlay = document.getElementById('rotate-overlay');
-  const isMobileTouchDevice = () => {
-    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
-    const smallTouch = (navigator.maxTouchPoints > 0) && Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 950;
-    return Boolean(coarse || smallTouch);
-  };
-
   const syncOrientationGuard = () => {
     const isPortrait = window.innerHeight > window.innerWidth;
     const shouldLock = isMobileTouchDevice() && isPortrait;
