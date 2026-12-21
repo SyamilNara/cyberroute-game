@@ -405,74 +405,168 @@ class UIManager {
     }
   }
 
+  getActiveMissionDetails(mapId = null) {
+    const activeMap = mapId || (window.rpgEngine ? window.rpgEngine.currentMapId : 'hub');
+    const mapData = window.GAME_DATA?.RPG_MAPS?.[activeMap];
+    const locationTitle = mapData?.name || 'PLAZA CYBERCITY';
+    const LEVEL_META = window.GAME_DATA?.LEVEL_META || {};
+
+    if (activeMap === 'hub') {
+      if (!this.state.quest.hubBriefed && !this.isLevelCompleted(1)) {
+        return {
+          locationTitle,
+          headline: 'Temui Dr. Byte di Markas Pusat.',
+          steps: [
+            'Berjalan masuk ke Markas Dr. Byte di bagian tengah-bawah Plaza CyberCity.',
+            'Sentuh Dr. Byte di dalam markas (atau tekan E / Spasi) untuk mendengar laporan darurat pertama.',
+            'Ikuti petunjuk Dr. Byte menuju gedung misi pertama di sebelah kiri atas Plaza.'
+          ],
+          spec: LEVEL_META[1] || null
+        };
+      }
+      if (!this.isLevelCompleted(1)) {
+        return {
+          locationTitle,
+          headline: 'Masuk Gedung Kantor Kelurahan (Misi 1).',
+          steps: [
+            'Keluar dari Markas Dr. Byte dan berjalan menyusuri jalan Plaza menuju area atas (perhatikan kendaraan melintas).',
+            'Sentuh pintu Gedung Kantor Kelurahan (Misi 1) di sebelah kiri atas Plaza untuk masuk.',
+            'Di dalam gedung, temui Bu Lurah untuk menerima tugas merakit jaringan Star.'
+          ],
+          spec: LEVEL_META[1] || null
+        };
+      }
+      if (this.state.unlockedLevel <= 4) {
+        const nextLvl = this.state.unlockedLevel;
+        const names = { 2: 'Pabrik Otomasi', 3: 'Kantor Bank', 4: 'RSUD Terpadu' };
+        const npcs = { 2: 'Pak Mandor', 3: 'Kepala IT Bank', 4: 'Dokter Kepala' };
+        const gedung = names[nextLvl] || 'Tujuan';
+        return {
+          locationTitle,
+          headline: `Masuk Gedung ${gedung} (Misi ${nextLvl}).`,
+          steps: [
+            'Berjalan ke area atas Plaza CyberCity (tunggu kendaraan lewat atau berhenti di tepi jalan).',
+            `Sentuh pintu Gedung ${gedung} (Misi ${nextLvl}) yang lampunya sudah menyala aktif.`,
+            `Temui ${npcs[nextLvl] || 'petugas'} di dalam ruangan untuk memulai misi berikutnya.`
+          ],
+          spec: LEVEL_META[nextLvl] || null
+        };
+      }
+      if (!this.state.quest.epilogueSeen) {
+        return {
+          locationTitle,
+          headline: 'Semua fasilitas kota pulih! Temui Dr. Byte di Markas Pusat.',
+          steps: [
+            'Berjalan menuju Markas Dr. Byte di tengah-bawah Plaza CyberCity.',
+            'Sentuh Dr. Byte (atau tekan E / Spasi) untuk menyaksikan epilog penutup dan membuka Lab Bebas.'
+          ],
+          spec: null
+        };
+      }
+      return {
+        locationTitle,
+        headline: 'Master Arsitek! Pintu Lab Bebas (Sandbox) kini terbuka.',
+        steps: [
+          'Masuk ke Markas Dr. Byte di tengah-bawah Plaza CyberCity.',
+          'Sentuh pintu Lab Bebas (Sandbox) di dinding bawah Markas untuk bereksperimen bebas, atau masuk ulang ke gedung misi untuk mengincar Bintang 3.'
+        ],
+        spec: LEVEL_META.sandbox || null
+      };
+    }
+
+    const roomConfigs = {
+      map1: { lvl: 1, npc: 'Bu Lurah', topo: 'Star', next: 'Gedung Pabrik Otomasi (Misi 2)', extra: '' },
+      map2: { lvl: 2, npc: 'Pak Mandor', topo: 'Bus', next: 'Gedung Kantor Bank (Misi 3)', extra: '' },
+      map3: { lvl: 3, npc: 'Kepala IT Bank', topo: 'Mesh', next: 'Gedung RSUD Terpadu (Misi 4)', extra: 'DARURAT! ' },
+      map4: { lvl: 4, npc: 'Dokter Kepala', topo: 'Hybrid (45 Detik!)', next: '', extra: '' }
+    };
+
+    const cfg = roomConfigs[activeMap];
+    if (cfg) {
+      const meta = LEVEL_META[cfg.lvl] || null;
+      if (this.isLevelCompleted(cfg.lvl)) {
+        const headline = cfg.lvl === 4
+          ? 'Semua fasilitas kota pulih! Kembali ke Markas Dr. Byte di Plaza.'
+          : `${cfg.extra}Kembali ke Plaza dan lanjut ke ${cfg.next}.`;
+        return {
+          locationTitle,
+          headline,
+          steps: [
+            'Sentuh pintu keluar di bagian bawah ruangan ini untuk kembali ke Plaza CyberCity.',
+            cfg.lvl === 4
+              ? 'Masuk ke Markas Dr. Byte di tengah-bawah Plaza untuk melaporkan keberhasilan misi kota.'
+              : `Berjalan ke ${cfg.next} di Plaza atas dan masuk ke dalamnya.`
+          ],
+          spec: meta
+        };
+      }
+      if (!this.state.quest.talkedTo[cfg.lvl]) {
+        return {
+          locationTitle,
+          headline: `Berkeliling dan temui ${cfg.npc} untuk menerima tugas.`,
+          steps: [
+            `Berjalan di dalam ruangan dan sentuh ${cfg.npc} (atau tekan E / Spasi) untuk berbicara.`,
+            'Baca rincian kendala jaringan yang dijelaskan hingga percakapan selesai.',
+            'Setelah berbicara, datangi Meja Terminal biru untuk masuk ke simulasi pemasangan kabel.'
+          ],
+          spec: meta
+        };
+      }
+      return {
+        locationTitle,
+        headline: `Akses Meja Terminal untuk merancang Topologi ${cfg.topo}.`,
+        steps: [
+          'Berjalan menuju Meja Terminal berwarna biru menyala di ruangan ini lalu sentuh (atau tekan E / Spasi).',
+          meta ? `Rancang ${meta.topologyName} sesuai target (batas kabel ${meta.budget}m${meta.timer > 0 ? `, waktu ${meta.timer} detik` : ''}).` : `Rancang Topologi ${cfg.topo} sesuai target.`,
+          'Setelah kabel lengkap, tekan tombol Jalankan Tes dan ikuti panduan Dr. Byte sampai misi selesai.'
+        ],
+        spec: meta
+      };
+    }
+
+    const nextLvl = Math.min(this.state.unlockedLevel, 4);
+    if (this.state.unlockedLevel >= 5) {
+      return {
+        locationTitle,
+        headline: 'Semua misi utama selesai! Coba Lab Bebas (Sandbox) atau ulangi misi.',
+        steps: [
+          'Masuk ke Lab Bebas (Sandbox) di Markas Dr. Byte untuk mencoba berbagai template topologi.',
+          'Atau kunjungi kembali gedung Misi 1–4 untuk meningkatkan skor bintang.'
+        ],
+        spec: LEVEL_META.sandbox || null
+      };
+    }
+    const meta = LEVEL_META[nextLvl];
+    return {
+      locationTitle,
+      headline: `Selesaikan ${meta.badge}: ${meta.title.split(':')[1] || meta.title}`,
+      steps: [
+        'Ikuti penanda lokasi misi di Plaza CyberCity.',
+        meta.mission || 'Rancang topologi jaringan pada Meja Terminal hingga berhasil.'
+      ],
+      spec: meta || null
+    };
+  }
+
   refreshRpgHud(mapName = null, mapId = null) {
     const nameEl = document.getElementById('rpg-player-name');
     const rankEl = document.getElementById('rpg-player-rank');
     const mapBadge = document.getElementById('rpg-map-badge');
     const missionEl = document.getElementById('rpg-mission-label');
+    const missionTrigger = document.getElementById('rpg-mission-trigger');
 
     if (nameEl) nameEl.textContent = this.state.playerName || 'Teknisi Muda';
     if (rankEl) rankEl.textContent = this.getRankName();
     if (mapBadge && mapName) mapBadge.textContent = mapName;
 
     const activeMap = mapId || (window.rpgEngine ? window.rpgEngine.currentMapId : 'hub');
+    const details = this.getActiveMissionDetails(activeMap);
 
     if (missionEl) {
-      if (activeMap === 'hub') {
-        if (!this.state.quest.hubBriefed && !this.isLevelCompleted(1)) {
-          missionEl.textContent = 'Temui Dr. Byte di Markas Pusat.';
-        } else if (!this.isLevelCompleted(1)) {
-          missionEl.textContent = 'Masuk Gedung Kantor Kelurahan (Misi 1).';
-        } else if (this.state.unlockedLevel <= 4) {
-          const nextLvl = this.state.unlockedLevel;
-          const names = { 2: 'Pabrik Otomasi', 3: 'Kantor Bank', 4: 'RSUD Terpadu' };
-          missionEl.textContent = `Masuk Gedung ${names[nextLvl] || 'Tujuan'} (Misi ${nextLvl}).`;
-        } else if (!this.state.quest.epilogueSeen) {
-          missionEl.textContent = 'Semua fasilitas kota pulih! Temui Dr. Byte di Markas Pusat.';
-        } else {
-          missionEl.textContent = 'Master Arsitek! Pintu Lab Bebas (Sandbox) kini terbuka.';
-        }
-      } else if (activeMap === 'map1') {
-        if (this.isLevelCompleted(1)) {
-          missionEl.textContent = 'Kembali ke Plaza dan lanjut ke Gedung Pabrik Otomasi (Misi 2).';
-        } else if (!this.state.quest.talkedTo[1]) {
-          missionEl.textContent = 'Berkeliling dan temui Bu Lurah untuk menerima tugas.';
-        } else {
-          missionEl.textContent = 'Akses Meja Terminal untuk merancang Topologi Star.';
-        }
-      } else if (activeMap === 'map2') {
-        if (this.isLevelCompleted(2)) {
-          missionEl.textContent = 'Kembali ke Plaza dan lanjut ke Gedung Kantor Bank (Misi 3).';
-        } else if (!this.state.quest.talkedTo[2]) {
-          missionEl.textContent = 'Berkeliling dan temui Pak Mandor untuk menerima tugas.';
-        } else {
-          missionEl.textContent = 'Akses Meja Terminal untuk merancang Topologi Bus.';
-        }
-      } else if (activeMap === 'map3') {
-        if (this.isLevelCompleted(3)) {
-          missionEl.textContent = 'DARURAT! Kembali ke Plaza dan masuk Gedung RSUD Terpadu (Misi 4).';
-        } else if (!this.state.quest.talkedTo[3]) {
-          missionEl.textContent = 'Berkeliling dan temui Kepala IT Bank untuk menerima tugas.';
-        } else {
-          missionEl.textContent = 'Akses Meja Terminal untuk merancang Topologi Mesh.';
-        }
-      } else if (activeMap === 'map4') {
-        if (this.isLevelCompleted(4)) {
-          missionEl.textContent = 'Semua fasilitas kota pulih! Kembali ke Markas Dr. Byte di Plaza.';
-        } else if (!this.state.quest.talkedTo[4]) {
-          missionEl.textContent = 'Berkeliling dan temui Dokter Kepala untuk menerima tugas darurat.';
-        } else {
-          missionEl.textContent = 'Akses Meja Terminal untuk merancang Topologi Hybrid (45 Detik!).';
-        }
-      } else {
-        const nextLvl = Math.min(this.state.unlockedLevel, 4);
-        if (this.state.unlockedLevel >= 5) {
-          missionEl.textContent = 'Semua misi utama selesai! Coba Lab Bebas (Sandbox) atau ulangi misi.';
-        } else {
-          const meta = window.GAME_DATA.LEVEL_META[nextLvl];
-          missionEl.textContent = `Selesaikan ${meta.badge}: ${meta.title.split(':')[1] || meta.title}`;
-        }
-      }
+      missionEl.textContent = details.headline;
+    }
+    if (missionTrigger) {
+      missionTrigger.title = `${details.headline} (Ketuk untuk detail langkah)`;
     }
   }
 
@@ -571,8 +665,52 @@ class UIManager {
   openModal(modalId) {
     if (modalId === 'modal-badges') this.renderBadgesModal();
     if (modalId === 'modal-leaderboard') this.renderLeaderboardModal();
+    if (modalId === 'modal-rpg-mission') this.renderRpgMissionModal();
     const el = document.getElementById(modalId);
     if (el) el.classList.remove('hidden');
+  }
+
+  renderRpgMissionModal() {
+    const details = this.getActiveMissionDetails();
+    const locEl = document.getElementById('rpg-mission-modal-loc');
+    const titleEl = document.getElementById('rpg-mission-modal-title');
+    const fullEl = document.getElementById('rpg-mission-full-text');
+    const stepsEl = document.getElementById('rpg-mission-steps-list');
+    const specsBox = document.getElementById('rpg-mission-specs-box');
+    const topoEl = document.getElementById('rpg-mission-spec-topo');
+    const budgetEl = document.getElementById('rpg-mission-spec-budget');
+    const timerRow = document.getElementById('rpg-mission-spec-timer-row');
+    const timerEl = document.getElementById('rpg-mission-spec-timer');
+
+    if (locEl) locEl.textContent = details.locationTitle;
+    if (titleEl) titleEl.textContent = details.spec?.badge ? `${details.spec.badge} — Detail Tugas` : 'Panduan Misi Aktif';
+    if (fullEl) fullEl.textContent = details.headline;
+
+    if (stepsEl) {
+      stepsEl.innerHTML = details.steps
+        .map((step) => `<li>${this._escapeHtml(step)}</li>`)
+        .join('');
+    }
+
+    if (specsBox) {
+      if (details.spec) {
+        specsBox.classList.remove('hidden');
+        if (topoEl) topoEl.textContent = details.spec.topologyName || '-';
+        if (budgetEl) {
+          budgetEl.textContent = details.spec.budget >= 999 ? 'Tak Terbatas' : `Maks. ${details.spec.budget}m`;
+        }
+        if (timerRow && timerEl) {
+          if (details.spec.timer > 0) {
+            timerRow.classList.remove('hidden');
+            timerEl.textContent = `${details.spec.timer} Detik`;
+          } else {
+            timerRow.classList.add('hidden');
+          }
+        }
+      } else {
+        specsBox.classList.add('hidden');
+      }
+    }
   }
 
   closeModal(modalId) {

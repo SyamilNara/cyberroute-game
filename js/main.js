@@ -887,6 +887,19 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   document.getElementById('btn-rpg-pause')?.addEventListener('click', openPauseMenu);
+  document.getElementById('rpg-mission-trigger')?.addEventListener('click', () => {
+    if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
+    rpg.keys = {};
+    rpg.player.isMoving = false;
+    audio.playInteract();
+    ui.openModal('modal-rpg-mission');
+  });
+  document.getElementById('modal-rpg-mission')?.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'modal-rpg-mission') {
+      audio.playInteract();
+      ui.closeModal('modal-rpg-mission');
+    }
+  });
   document.getElementById('btn-pause-resume')?.addEventListener('click', closePauseMenu);
   document.getElementById('btn-pause-restart')?.addEventListener('click', () => {
     audio.playInteract();
@@ -936,11 +949,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Tombol Kembali & Info Misi di Blueprint
-  document.getElementById('btn-bp-info')?.addEventListener('click', () => {
+  const openBpInfoModal = () => {
     if (window.blueprintEngine?.mentorPopupOpen) return;
     audio.playInteract();
     ui.openModal('modal-bp-info');
-  });
+  };
+  document.getElementById('btn-bp-info')?.addEventListener('click', openBpInfoModal);
+  document.getElementById('bp-level-group')?.addEventListener('click', openBpInfoModal);
   document.getElementById('btn-bp-back')?.addEventListener('click', () => {
     audio.playInteract();
     window.blueprintEngine.stop();
@@ -1025,6 +1040,8 @@ document.addEventListener('DOMContentLoaded', () => {
           openedSettingsFromPause = false;
           openPauseMenu();
         }
+      } else if (!document.getElementById('modal-rpg-mission')?.classList.contains('hidden')) {
+        ui.closeModal('modal-rpg-mission');
       } else if (!document.getElementById('modal-pause')?.classList.contains('hidden')) {
         closePauseMenu();
       } else if (!document.querySelector('.modal-backdrop:not(.hidden)')) {

@@ -1,16 +1,16 @@
-const CACHE_NAME = 'cyberroute-cache-v12';
+const CACHE_NAME = 'cyberroute-cache-v13';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './style.css?v=12',
+  './style.css?v=13',
   './assets/logo-upi-fpmipa.png',
-  './js/audio.js?v=12',
-  './js/levels.js?v=12',
-  './js/sprites.js?v=12',
-  './js/engine.js?v=12',
-  './js/ui.js?v=12',
-  './js/main.js?v=12'
+  './js/audio.js?v=13',
+  './js/levels.js?v=13',
+  './js/sprites.js?v=13',
+  './js/engine.js?v=13',
+  './js/ui.js?v=13',
+  './js/main.js?v=13'
 ];
 
 self.addEventListener('install', (event) => {

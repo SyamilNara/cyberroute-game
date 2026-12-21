@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 
@@ -107,10 +107,11 @@
         </div>
       </div>
 
-      <div class="rpg-hud-center">
+      <button type="button" id="rpg-mission-trigger" class="rpg-hud-center" title="Ketuk untuk melihat detail misi dan langkah yang harus dilakukan">
         <span class="mission-label">MISI AKTIF:</span>
         <span id="rpg-mission-label">Temui Dr. Byte atau masuk ke Pintu Misi 1</span>
-      </div>
+        <span class="mission-tap-pill" aria-hidden="true">Detail ⓘ</span>
+      </button>
 
       <div class="rpg-hud-right">
         <button id="btn-rpg-fullscreen" class="btn-rpg-pause mobile-only fs-toggle-btn" title="Layar Penuh" aria-label="Layar Penuh">⛶</button>
@@ -162,13 +163,13 @@
   <section id="blueprint-screen" class="screen hidden">
     <!-- Top HUD -->
     <header class="bp-topbar">
-      <div class="bp-level-group">
+      <button type="button" id="bp-level-group" class="bp-level-group" title="Ketuk untuk melihat info &amp; langkah misi lengkap">
         <span id="bp-level-badge" class="bp-lvl-pill">MISI 1</span>
         <div class="bp-title-stack">
           <strong id="bp-level-title">MISI 1: TOPOLOGI STAR (KANTOR KELURAHAN)</strong>
           <span id="bp-level-mission">Misi: Hubungkan 5 Klien ke 1 Switch Pusat &amp; Kirim Paket Data</span>
         </div>
-      </div>
+      </button>
 
       <div class="bp-meters">
         <div class="meter-box">
@@ -715,6 +716,50 @@
     </div>
   </div>
 
+  <!-- Modal Detail Misi Aktif (Full-Screen Pop-up di Mobile saat ketuk MISI AKTIF) -->
+  <div id="modal-rpg-mission" class="modal-backdrop rpg-mission-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rpg-mission-modal-title">
+    <div class="modal-card rpg-mission-card">
+      <div class="rpg-mission-modal-header">
+        <div class="rpg-mission-header-text">
+          <span class="modal-tag" id="rpg-mission-modal-loc">PLAZA CYBERCITY</span>
+          <h2 id="rpg-mission-modal-title">Detail Misi Aktif</h2>
+        </div>
+        <button type="button" class="btn-modal-x btn-close-modal" data-modal="modal-rpg-mission" aria-label="Tutup Pop-up Misi">&times;</button>
+      </div>
+
+      <div class="rpg-mission-modal-body">
+        <div class="rpg-mission-summary-box">
+          <span class="rpg-mission-eyebrow">TARGET SAAT INI</span>
+          <p id="rpg-mission-full-text">Temui Dr. Byte di Markas Pusat.</p>
+        </div>
+
+        <div class="rpg-mission-steps-box">
+          <h3>YANG HARUS KAMU LAKUKAN</h3>
+          <ol id="rpg-mission-steps-list" class="rpg-mission-steps-list"></ol>
+        </div>
+
+        <div id="rpg-mission-specs-box" class="rpg-mission-specs-box hidden">
+          <div class="diag-row">
+            <span>Topologi Target</span>
+            <strong id="rpg-mission-spec-topo">-</strong>
+          </div>
+          <div class="diag-row">
+            <span>Batas Anggaran Kabel</span>
+            <strong id="rpg-mission-spec-budget">-</strong>
+          </div>
+          <div class="diag-row hidden" id="rpg-mission-spec-timer-row">
+            <span>Batas Waktu</span>
+            <strong id="rpg-mission-spec-timer">-</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions rpg-mission-modal-actions">
+        <button type="button" class="btn-cyber-primary btn-close-modal" data-modal="modal-rpg-mission">Mengerti, Lanjutkan Main ▶</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Overlay Wajib Landscape (Khusus Mobile saat Portrait) -->
   <div id="rotate-overlay" class="rotate-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="rotate-title">
     <div class="rotate-card">
@@ -728,11 +773,11 @@
   <div id="badge-toast" class="badge-toast hidden" aria-live="polite"></div>
 
   <!-- Modular Game Scripts -->
-  <script src="js/audio.js?v=12"></script>
-  <script src="js/levels.js?v=12"></script>
-  <script src="js/sprites.js?v=12"></script>
-  <script src="js/engine.js?v=12"></script>
-  <script src="js/ui.js?v=12"></script>
-  <script src="js/main.js?v=12"></script>
+  <script src="js/audio.js?v=13"></script>
+  <script src="js/levels.js?v=13"></script>
+  <script src="js/sprites.js?v=13"></script>
+  <script src="js/engine.js?v=13"></script>
+  <script src="js/ui.js?v=13"></script>
+  <script src="js/main.js?v=13"></script>
 </body>
 </html>
