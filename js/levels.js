@@ -145,18 +145,18 @@ window.GAME_DATA = {
     sandbox: {
       id: 'sandbox',
       badge: 'LAB',
-      title: 'LAB BEBAS: RANCANG JARINGAN MANDIRI',
-      mission: 'Tambahkan perangkat bebas, tarik kabel tanpa batas anggaran, & uji transmisi!',
+      title: 'LAB BEBAS: EKSPERIMEN TOPOLOGI JARINGAN',
+      mission: 'Pilih Template (Star/Bus/Mesh/Hybrid) atau rancang sendiri, simulasi putus kabel, & uji kirim paket!',
       topologyName: 'Eksperimen Bebas',
       budget: 999,
       timer: 0,
       hasTester: false,
-      principle: 'Area eksperimen mandiri untuk mencoba kombinasi Star, Bus, Mesh, dan Hybrid tanpa batasan.',
-      warning: 'Gunakan Mode Putus Kabel untuk menguji ketahanan rancangan buatanmu sendiri.',
+      principle: 'Area eksperimen mandiri untuk mencoba, memodifikasi, dan menguji langsung perilaku Star, Bus, Mesh, maupun Hybrid tanpa batas anggaran.',
+      warning: 'Gunakan alat [⚡ Putus Kabel] di bar bawah untuk mensimulasikan gangguan kabel dan lihat apakah Data-Bot tetap menemukan rute!',
       hints: [
-        'Klik tombol "+ PC Klien", "+ Switch", atau "+ Server" di kiri atas kanvas untuk menambah perangkat.',
-        'Tarik kabel antar-perangkat atau aktifkan Mode Putus Kabel untuk menguji ketahanan jaringan buatanmu.',
-        'Klik tombol "UJI TRANSMISI" untuk melihat Data-Bot meluncur melewati rute terpendek!'
+        'Klik tombol Template (⭐ Star, 📏 Bus, 🕸️ Mesh, 🏥 Hybrid) di atas kanvas untuk memuat contoh topologi siap uji!',
+        'Gunakan alat di bar bawah: [🔌 Pasang Kabel], [✂️ Hapus], [✋ Geser] untuk merapikan perangkat, dan [⚡ Putus Kabel] untuk uji gangguan.',
+        'Klik [🚀 UJI KIRIM PAKET] untuk melihat Data-Bot meluncur dari node ASAL menuju node TUJUAN lewat rute terpendek!'
       ],
       lkpd: []
     }

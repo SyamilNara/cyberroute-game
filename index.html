@@ -2,12 +2,12 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>CyberRoute: The Network Architect</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 
@@ -107,7 +107,9 @@
         <span id="rpg-mission-label">Temui Dr. Byte atau masuk ke Pintu Misi 1</span>
       </div>
 
-      <div class="rpg-hud-right"></div>
+      <div class="rpg-hud-right">
+        <button id="btn-rpg-pause" class="btn-rpg-pause mobile-only" aria-label="Jeda Permainan">⏸ Jeda</button>
+      </div>
     </header>
 
     <div class="rpg-stage-wrap">
@@ -141,9 +143,10 @@
     </div>
 
     <footer class="rpg-controls-hint">
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Panah: Berjalan</span>
-      <span><kbd>E</kbd> / <kbd>Spasi</kbd>: Bicara &amp; Akses Terminal</span>
-      <span><kbd>Esc</kbd>: Jeda / Pause</span>
+      <span class="hint-desktop"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Panah: Berjalan</span>
+      <span class="hint-desktop"><kbd>E</kbd> / <kbd>Spasi</kbd>: Bicara &amp; Akses Terminal</span>
+      <span class="hint-desktop"><kbd>Esc</kbd>: Jeda / Pause</span>
+      <span class="hint-mobile">👆 Sentuh lantai peta untuk berjalan &bull; Sentuh NPC / Pintu / Terminal untuk interaksi</span>
     </footer>
   </section>
 
@@ -196,14 +199,23 @@
           🖱️ <strong>Cara Pasang:</strong> Klik titik A lalu titik B (atau seret) &bull; <strong>Hapus:</strong> Klik kanan kabel
         </div>
 
-        <!-- Sandbox Node Palette (Hanya tampil di Mode Sandbox) -->
+        <!-- Sandbox Palette: Tambah Perangkat & Muat Template Topologi -->
         <div id="sandbox-palette" class="sandbox-palette hidden">
-          <span>TAMBAH PERANGKAT:</span>
-          <button id="sb-add-pc" class="btn-sb">+ PC Klien</button>
-          <button id="sb-add-switch" class="btn-sb">+ Switch</button>
-          <button id="sb-add-server" class="btn-sb">+ Server</button>
-          <button id="sb-toggle-move" class="btn-sb">✋ Geser Perangkat</button>
-          <button id="sb-toggle-break" class="btn-sb warn">✂ Mode Putus Kabel</button>
+          <div class="sb-group">
+            <span>PERANGKAT:</span>
+            <button id="sb-add-pc" class="btn-sb">+ PC</button>
+            <button id="sb-add-switch" class="btn-sb">+ Switch</button>
+            <button id="sb-add-server" class="btn-sb">+ Server</button>
+          </div>
+          <div class="sb-divider" aria-hidden="true"></div>
+          <div class="sb-group">
+            <span>TEMPLATE:</span>
+            <button id="sb-tpl-star" class="btn-sb tpl">⭐ Star</button>
+            <button id="sb-tpl-bus" class="btn-sb tpl">📏 Bus</button>
+            <button id="sb-tpl-mesh" class="btn-sb tpl">🕸️ Mesh</button>
+            <button id="sb-tpl-hybrid" class="btn-sb tpl">🏥 Hybrid</button>
+            <button id="sb-tpl-clear" class="btn-sb warn">🧹 Kosong</button>
+          </div>
         </div>
 
         <!-- Tombol Uji SPOF & Konfirmasi Khusus Level 1 -->
@@ -251,7 +263,9 @@
 
       <div class="bp-actions-dock">
         <button id="tool-wire" class="btn-tool active" title="Pasang Kabel">🔌 Pasang Kabel</button>
-        <button id="tool-delete" class="btn-tool" title="Hapus Kabel (atau Klik Kanan)">✂️ Hapus Kabel</button>
+        <button id="tool-delete" class="btn-tool" title="Hapus Kabel atau Perangkat (Klik Kanan untuk Kabel)">✂️ Hapus</button>
+        <button id="tool-move" class="btn-tool hidden" title="Geser Posisi Perangkat">✋ Geser</button>
+        <button id="tool-break" class="btn-tool hidden" title="Klik Kabel untuk Simulasi Putus / Sambung">⚡ Putus Kabel</button>
         <button id="tool-tester" class="btn-tool hidden" title="Alat Tester Binary Search">🔍 Alat Tester</button>
         <button id="btn-bp-hint" class="btn-tool hint">💡 Bantuan (<span id="bp-hint-count">0/3</span>)</button>
         <button id="btn-bp-test" class="btn-launch-packet">Lengkapi Kabel</button>
@@ -694,15 +708,24 @@
     </div>
   </div>
 
+  <!-- Overlay Wajib Landscape (Khusus Mobile saat Portrait) -->
+  <div id="rotate-overlay" class="rotate-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="rotate-title">
+    <div class="rotate-card">
+      <div class="rotate-phone-icon" aria-hidden="true">📱</div>
+      <h2 id="rotate-title">PUTAR LAYAR KE LANDSCAPE</h2>
+      <p>Permainan dijeda sementara. Miringkan HP secara mendatar (horizontal) agar peta dan simulasi kabel tampil penuh.</p>
+    </div>
+  </div>
+
   <!-- Notifikasi Lencana / Achievement Terbuka -->
   <div id="badge-toast" class="badge-toast hidden" aria-live="polite"></div>
 
   <!-- Modular Game Scripts -->
-  <script src="js/audio.js?v=3"></script>
-  <script src="js/levels.js?v=3"></script>
-  <script src="js/sprites.js?v=3"></script>
-  <script src="js/engine.js?v=3"></script>
-  <script src="js/ui.js?v=3"></script>
-  <script src="js/main.js?v=3"></script>
+  <script src="js/audio.js?v=8"></script>
+  <script src="js/levels.js?v=8"></script>
+  <script src="js/sprites.js?v=8"></script>
+  <script src="js/engine.js?v=8"></script>
+  <script src="js/ui.js?v=8"></script>
+  <script src="js/main.js?v=8"></script>
 </body>
 </html>

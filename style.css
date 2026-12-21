@@ -44,6 +44,7 @@ html, body {
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -696,12 +697,18 @@ html, body {
 .rpg-viewport {
   position: relative;
   width: min(100%, calc((100vh - 96px) * 16 / 9));
+  width: min(100%, calc((100dvh - 96px) * 16 / 9));
   aspect-ratio: 16 / 9;
   background: #0b1120;
   border: 2px solid var(--border-subtle);
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+}
+
+#rpg-canvas,
+#blueprint-canvas {
+  touch-action: none;
 }
 
 #rpg-canvas {
@@ -742,9 +749,75 @@ html, body {
   white-space: nowrap;
   color: #ffffff;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 12px var(--cyan-glow);
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   z-index: 10;
   animation: bobPrompt 1s ease-in-out infinite;
+}
+
+.mobile-only,
+.hint-mobile {
+  display: none;
+}
+
+.btn-rpg-pause {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 2px solid var(--gold);
+  border-bottom: 4px solid #a16207;
+  background: linear-gradient(180deg, #1e293b, #0f172a);
+  color: #fef08a;
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: radial-gradient(circle at center, rgba(15, 23, 42, 0.98), rgba(4, 7, 16, 0.99));
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.rotate-card {
+  max-width: 340px;
+  padding: 24px 20px;
+  border-radius: 12px;
+  border: 3px solid var(--cyan);
+  background: #0f172a;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75), 0 0 24px rgba(56, 189, 248, 0.2);
+}
+
+.rotate-phone-icon {
+  font-size: 46px;
+  margin-bottom: 12px;
+  display: inline-block;
+  animation: rotatePhoneAnim 1.8s ease-in-out infinite;
+}
+
+.rotate-card h2 {
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--gold);
+  margin-bottom: 10px;
+}
+
+.rotate-card p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+@keyframes rotatePhoneAnim {
+  0%, 20% { transform: rotate(0deg); }
+  55%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
 }
 
 @keyframes bobPrompt {
@@ -1098,33 +1171,73 @@ kbd {
 
 .sandbox-palette {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid var(--border-subtle);
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(11, 18, 34, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   font-size: 10px;
   font-weight: 700;
+  z-index: 4;
+}
+
+.sb-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #94a3b8;
+  letter-spacing: 0.4px;
+}
+
+.sb-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(148, 163, 184, 0.28);
 }
 
 .btn-sb {
-  padding: 4px 8px;
-  border-radius: 5px;
+  padding: 4px 9px;
+  border-radius: 6px;
   border: 1px solid var(--cyan);
-  background: rgba(56, 189, 248, 0.15);
-  color: #fff;
+  background: rgba(56, 189, 248, 0.14);
+  color: #f8fafc;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+  transition: 0.14s;
+}
+
+.btn-sb:hover {
+  background: rgba(56, 189, 248, 0.28);
+}
+
+.btn-sb.tpl {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(234, 179, 8, 0.14);
+  color: #fef08a;
+}
+
+.btn-sb.tpl:hover {
+  background: rgba(234, 179, 8, 0.28);
 }
 
 .btn-sb.warn {
-  border-color: var(--red);
-  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.6);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+}
+
+.btn-sb.warn:hover {
+  background: rgba(239, 68, 68, 0.3);
 }
 
 .btn-spof-alert {
@@ -1660,8 +1773,46 @@ kbd {
   min-height: 92px;
 }
 
+.story-cinema-text.fade-in {
+  animation: cinemaFadeIn 0.7s ease-out forwards;
+}
+
+.story-cinema-text.fade-out {
+  animation: cinemaFadeOut 0.4s ease-in forwards;
+}
+
 .cinema-next {
   opacity: 0.9;
+}
+
+.cinema-next.fade-in {
+  animation: cinemaFadeIn 0.7s ease-out forwards;
+}
+
+.cinema-next.fade-out {
+  animation: cinemaFadeOut 0.4s ease-in forwards;
+}
+
+@keyframes cinemaFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cinemaFadeOut {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }
 
 .story-dialog-box {
@@ -2381,6 +2532,171 @@ kbd {
   }
   .bp-diagnosis-panel {
     display: none;
+  }
+}
+
+/* Khusus perangkat sentuh (HP/Tablet): tampilkan tombol Jeda & petunjuk sentuh */
+@media (hover: none) and (pointer: coarse) {
+  .mobile-only {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .hint-desktop {
+    display: none;
+  }
+  .hint-mobile {
+    display: inline;
+    font-size: 11px;
+    color: #bae6fd;
+  }
+}
+
+/* Khusus layar HP Landscape (tinggi layar pendek ~360px-520px) */
+@media (max-height: 520px) {
+  #home-screen {
+    padding: 8px 16px;
+  }
+  .home-logo {
+    height: 28px;
+  }
+  .home-title {
+    font-size: clamp(22px, 4.5vw, 34px);
+    margin-bottom: 2px;
+  }
+  .home-subtitle {
+    font-size: 12px;
+    margin-bottom: 8px;
+  }
+  .home-actions {
+    gap: 8px;
+    max-width: 520px;
+  }
+  .btn-game-primary, .btn-game-secondary {
+    padding: 9px 14px;
+    font-size: 11px;
+  }
+  .rpg-hud {
+    height: 44px;
+    padding: 4px 12px;
+  }
+  .hud-identity strong {
+    font-size: 12px;
+  }
+  .hud-identity span {
+    font-size: 10px;
+  }
+  .rpg-hud-center {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .rpg-stage-wrap {
+    padding: 4px 8px;
+  }
+  .rpg-viewport {
+    width: min(100%, calc((100dvh - 74px) * 16 / 9));
+  }
+  .rpg-controls-hint {
+    height: 24px;
+    font-size: 10px;
+    padding: 0 10px;
+  }
+  .rpg-dialog {
+    left: 12px;
+    right: 12px;
+    bottom: 8px;
+    padding: 8px 12px;
+    gap: 10px;
+  }
+  .dialog-avatar-box canvas {
+    width: 48px;
+    height: 48px;
+  }
+  .rpg-dialog p {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .bp-topbar {
+    height: 44px;
+    padding: 4px 10px;
+  }
+  .bp-title-stack strong {
+    font-size: 12px;
+  }
+  .bp-title-stack span {
+    font-size: 10px;
+  }
+  .bp-main {
+    padding: 4px 8px;
+  }
+  .bp-bottombar {
+    min-height: 54px;
+    padding: 5px 10px;
+    gap: 8px;
+  }
+  .bp-mentor-recall {
+    padding: 5px 8px;
+  }
+  .bp-mentor-recall p {
+    font-size: 11px;
+  }
+  .bp-actions-dock {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 62vw;
+  }
+  .btn-tool {
+    padding: 6px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .btn-launch-packet {
+    padding: 7px 12px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .sandbox-palette {
+    top: 6px;
+    padding: 4px 8px;
+    gap: 5px;
+  }
+  .btn-sb {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+  .modal-card {
+    max-height: 92dvh;
+    padding: 14px 16px;
+  }
+  .pause-card-stardew {
+    max-height: 92dvh;
+    overflow-y: auto;
+    padding: 14px 16px;
+  }
+  .bp-dialog-card {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+  .bp-dialog-card .dialog-avatar-box canvas {
+    width: 52px;
+    height: 52px;
+  }
+  .story-dialog-box {
+    left: 16px;
+    right: 16px;
+    bottom: 10px;
+    padding: 10px 14px;
+  }
+  .story-cinema-text {
+    font-size: clamp(16px, 2.5vw, 22px);
+    min-height: 60px;
+  }
+  .badge-toast {
+    bottom: 10px;
+    right: 10px;
+    min-width: 240px;
+    max-width: 310px;
+    padding: 8px 12px;
   }
 }
 

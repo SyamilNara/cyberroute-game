@@ -154,6 +154,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const stopStoryCutscene = () => {
     if (!storyState) return;
     if (storyState.typeTimer) clearInterval(storyState.typeTimer);
+    if (storyState.fadeTimer) clearTimeout(storyState.fadeTimer);
     if (storyState.rafId) cancelAnimationFrame(storyState.rafId);
     storyState = null;
   };
@@ -163,6 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const step = storyState.steps[storyState.index];
     const cinemaBox = document.getElementById('story-cinema-box');
     const cinemaTextEl = document.getElementById('story-cinema-text');
+    const cinemaBtnEl = document.getElementById('btn-story-cinema-next');
     const dialogBox = document.getElementById('story-dialog-box');
     const speakerEl = document.getElementById('story-speaker');
     const roleEl = document.getElementById('story-role');
@@ -173,25 +175,42 @@ document.addEventListener('DOMContentLoaded', () => {
     if (cinemaBox) cinemaBox.classList.toggle('hidden', !isNarration);
     if (dialogBox) dialogBox.classList.toggle('hidden', isNarration);
 
-    const activeTextEl = isNarration ? cinemaTextEl : textEl;
+    if (storyState.typeTimer) clearInterval(storyState.typeTimer);
+    if (storyState.fadeTimer) clearTimeout(storyState.fadeTimer);
+    storyState.typeTimer = null;
+    storyState.fadeTimer = null;
+    storyState.isFadingOut = false;
 
-    if (!isNarration) {
-      if (speakerEl) speakerEl.textContent = step.speaker;
-      if (roleEl) roleEl.textContent = step.role;
-      if (window.Sprites && avatarCanvas) {
-        window.Sprites.drawAvatar(avatarCanvas, step.avatar);
+    if (isNarration) {
+      storyState.isTyping = false;
+      if (cinemaTextEl) {
+        cinemaTextEl.classList.remove('fade-in', 'fade-out');
+        cinemaTextEl.textContent = step.text;
+        void cinemaTextEl.offsetWidth;
+        cinemaTextEl.classList.add('fade-in');
       }
+      if (cinemaBtnEl) {
+        cinemaBtnEl.classList.remove('fade-in', 'fade-out');
+        void cinemaBtnEl.offsetWidth;
+        cinemaBtnEl.classList.add('fade-in');
+      }
+      return;
     }
 
-    if (storyState.typeTimer) clearInterval(storyState.typeTimer);
+    if (speakerEl) speakerEl.textContent = step.speaker;
+    if (roleEl) roleEl.textContent = step.role;
+    if (window.Sprites && avatarCanvas) {
+      window.Sprites.drawAvatar(avatarCanvas, step.avatar);
+    }
+
     storyState.isTyping = true;
     let idx = 0;
-    if (activeTextEl) activeTextEl.textContent = '';
+    if (textEl) textEl.textContent = '';
 
     storyState.typeTimer = setInterval(() => {
       if (!storyState) return;
       idx++;
-      if (activeTextEl) activeTextEl.textContent = step.text.slice(0, idx);
+      if (textEl) textEl.textContent = step.text.slice(0, idx);
       if (idx % 3 === 0) audio.playBlip();
       if (idx >= step.text.length) {
         clearInterval(storyState.typeTimer);
@@ -202,36 +221,61 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const advanceStoryCutscene = () => {
-    if (!storyState) return;
+    if (!storyState || storyState.isFadingOut) return;
     const step = storyState.steps[storyState.index];
-    const activeTextEl = step.mode === 'narration'
-      ? document.getElementById('story-cinema-text')
-      : document.getElementById('story-text');
+    const cinemaTextEl = document.getElementById('story-cinema-text');
+    const cinemaBtnEl = document.getElementById('btn-story-cinema-next');
+
+    const proceedNext = () => {
+      if (!storyState) return;
+      storyState.isFadingOut = false;
+      storyState.index++;
+      if (storyState.index < storyState.steps.length) {
+        renderStoryStep();
+      } else {
+        const cb = storyState.onComplete;
+        const targetMap = storyState.targetMap;
+        stopStoryCutscene();
+        if (typeof cb === 'function') {
+          cb();
+        } else {
+          enterRpgWorld(targetMap, true);
+        }
+      }
+    };
+
+    // Narasi Pembuka & Penutup: gunakan animasi Fade Out halus sebelum teks berikutnya Fade In
+    if (step.mode === 'narration') {
+      audio.playInteract();
+      storyState.isFadingOut = true;
+      if (cinemaTextEl) {
+        cinemaTextEl.classList.remove('fade-in');
+        void cinemaTextEl.offsetWidth;
+        cinemaTextEl.classList.add('fade-out');
+      }
+      if (cinemaBtnEl) {
+        cinemaBtnEl.classList.remove('fade-in');
+        void cinemaBtnEl.offsetWidth;
+        cinemaBtnEl.classList.add('fade-out');
+      }
+      storyState.fadeTimer = setTimeout(proceedNext, 400);
+      return;
+    }
+
+    const textEl = document.getElementById('story-text');
 
     // Spasi ke-1: jika masih mengetik -> langsung tampilkan semua kalimat (skip ketikan)
     if (storyState.isTyping) {
       clearInterval(storyState.typeTimer);
       storyState.typeTimer = null;
       storyState.isTyping = false;
-      if (activeTextEl) activeTextEl.textContent = step.text;
+      if (textEl) textEl.textContent = step.text;
       return;
     }
 
-    // Spasi ke-2: lanjut ke kalimat story berikutnya
+    // Spasi ke-2: lanjut ke kalimat dialog berikutnya
     audio.playInteract();
-    storyState.index++;
-    if (storyState.index < storyState.steps.length) {
-      renderStoryStep();
-    } else {
-      const cb = storyState.onComplete;
-      const targetMap = storyState.targetMap;
-      stopStoryCutscene();
-      if (typeof cb === 'function') {
-        cb();
-      } else {
-        enterRpgWorld(targetMap, true);
-      }
-    }
+    proceedNext();
   };
 
   const launchStoryPlayer = (steps, targetMap = 'hub', onComplete = null) => {
@@ -867,7 +911,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (blueprintVisible) {
       if (window.blueprintEngine?.mentorPopupOpen && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) {
         e.preventDefault();
-        if (!e.repeat) window.blueprintEngine.closeMentorPopup();
+        if (!e.repeat) {
+          audio.playInteract();
+          window.blueprintEngine.advanceMentorPopup();
+        }
       }
       return;
     }
@@ -1111,4 +1158,54 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     ensureHomeBg();
   }
+
+  // =========================================================================
+  // KONTROL SENTUH STORY/DIALOG & WAJIB LANDSCAPE MOBILE (AUTO-PAUSE)
+  // =========================================================================
+  document.getElementById('story-screen')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btn-story-skip') || e.target.closest('#btn-story-cinema-next') || e.target.closest('#btn-story-next')) {
+      return;
+    }
+    advanceStoryCutscene();
+  });
+
+  document.getElementById('rpg-dialog')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btn-dialog-next')) return;
+    if (ui.activeDialog) {
+      audio.playInteract();
+      ui.advanceDialog();
+    }
+  });
+
+  document.getElementById('bp-dialog-card')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btn-bp-dialog-next')) return;
+    if (window.blueprintEngine?.mentorPopupOpen) {
+      audio.playInteract();
+      window.blueprintEngine.advanceMentorPopup();
+    }
+  });
+
+  const rotateOverlay = document.getElementById('rotate-overlay');
+  const isMobileTouchDevice = () => {
+    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+    const smallTouch = (navigator.maxTouchPoints > 0) && Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 950;
+    return Boolean(coarse || smallTouch);
+  };
+
+  const syncOrientationGuard = () => {
+    const isPortrait = window.innerHeight > window.innerWidth;
+    const shouldLock = isMobileTouchDevice() && isPortrait;
+    if (rotateOverlay) {
+      rotateOverlay.classList.toggle('hidden', !shouldLock);
+    }
+    rpg.setOrientationPaused?.(shouldLock);
+    window.blueprintEngine?.setOrientationPaused?.(shouldLock);
+  };
+
+  window.addEventListener('resize', syncOrientationGuard);
+  window.addEventListener('orientationchange', syncOrientationGuard);
+  try {
+    window.matchMedia?.('(orientation: portrait)')?.addEventListener?.('change', syncOrientationGuard);
+  } catch (_) {}
+  syncOrientationGuard();
 });

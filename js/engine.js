@@ -30,6 +30,191 @@ class RpgEngine {
     this._staticMapCanvas = null;
     this._staticMapKey = '';
     this.lastTime = 0;
+    this.orientationPaused = false;
+    this.tapPath = [];
+    this.tapMarker = null;
+    this.pendingInteractTarget = null;
+    this.tapStuckTimer = 0;
+    this._bindTouchEvents();
+  }
+
+  setOrientationPaused(paused) {
+    this.orientationPaused = !!paused;
+    if (this.orientationPaused) {
+      this.keys = {};
+      this.player.isMoving = false;
+    }
+  }
+
+  _bindTouchEvents() {
+    if (this.canvas) {
+      this.canvas.addEventListener('pointerdown', (e) => {
+        if (e.button === 2 || this.orientationPaused) return;
+        const isDialogOpen = window.uiManager && window.uiManager.activeDialog !== null;
+        const hasOpenModal = document.querySelector('.modal-backdrop:not(.hidden)') !== null;
+        if (isDialogOpen || hasOpenModal || !this.running) return;
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          this._handleRpgTap(e.clientX, e.clientY);
+        } else if (window.matchMedia?.('(pointer: coarse)')?.matches) {
+          this._handleRpgTap(e.clientX, e.clientY);
+        }
+      });
+    }
+    const promptEl = document.getElementById('floating-prompt');
+    if (promptEl) {
+      promptEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.orientationPaused) return;
+        this.interact();
+      });
+    }
+  }
+
+  _getRpgWorldTap(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const vx = ((clientX - rect.left) / (rect.width || 1)) * 1280;
+    const vy = ((clientY - rect.top) / (rect.height || 1)) * 720;
+    return {
+      x: vx + this.camera.x,
+      y: vy + this.camera.y
+    };
+  }
+
+  _isWalkableTile(gx, gy) {
+    const mapData = window.GAME_DATA.RPG_MAPS[this.currentMapId];
+    if (!mapData || gy < 0 || gy >= mapData.grid.length || gx < 0 || gx >= mapData.grid[0].length) return false;
+    const ch = mapData.grid[gy][gx];
+    if (ch !== '.' && ch !== 'R' && ch !== '=' && ch !== 'Y' && ch !== 'N') return false;
+    return !mapData.npcs.some((npc) => npc.gx === gx && npc.gy === gy);
+  }
+
+  _findTapPath(targetX, targetY, interactTarget = null) {
+    const mapData = window.GAME_DATA.RPG_MAPS[this.currentMapId];
+    const ts = window.Sprites.TILE_SIZE;
+    if (!mapData) return [];
+
+    const rows = mapData.grid.length;
+    const cols = mapData.grid[0].length;
+    const sx = Math.max(0, Math.min(cols - 1, Math.floor(this.player.x / ts)));
+    const sy = Math.max(0, Math.min(rows - 1, Math.floor((this.player.y - 8) / ts)));
+    const tx = Math.max(0, Math.min(cols - 1, Math.floor(targetX / ts)));
+    const ty = Math.max(0, Math.min(rows - 1, Math.floor((targetY - 8) / ts)));
+
+    const key = (x, y) => `${x},${y}`;
+    const queue = [[sx, sy]];
+    const visited = new Set([key(sx, sy)]);
+    const parent = new Map();
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+    let goalKey = null;
+    while (queue.length > 0) {
+      const [cx, cy] = queue.shift();
+      const k = key(cx, cy);
+      if (interactTarget) {
+        const px = cx * ts + ts / 2;
+        const py = cy * ts + ts / 2 + 6;
+        if (Math.hypot(px - interactTarget.x, py - interactTarget.y) < 74) {
+          goalKey = k;
+          break;
+        }
+      } else if (cx === tx && cy === ty && this._isWalkableTile(cx, cy)) {
+        goalKey = k;
+        break;
+      }
+
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        const nk = key(nx, ny);
+        if (visited.has(nk)) continue;
+        if (!this._isWalkableTile(nx, ny)) continue;
+        visited.add(nk);
+        parent.set(nk, k);
+        queue.push([nx, ny]);
+      }
+    }
+
+    // Jika mengetuk tile tembok/meja (bukan objek interaksi), cari tile walkable terdekat ke titik tap
+    if (!goalKey && !interactTarget) {
+      let bestDist = Infinity;
+      for (const vk of visited) {
+        const [vx, vy] = vk.split(',').map(Number);
+        const px = vx * ts + ts / 2;
+        const py = vy * ts + ts / 2 + 6;
+        const d = Math.hypot(px - targetX, py - targetY);
+        if (d < bestDist && d <= ts * 2.2) {
+          bestDist = d;
+          goalKey = vk;
+        }
+      }
+    }
+
+    if (!goalKey) return [];
+
+    const tilePath = [];
+    let cur = goalKey;
+    while (cur && cur !== key(sx, sy)) {
+      const [px, py] = cur.split(',').map(Number);
+      tilePath.unshift({ x: px * ts + ts / 2, y: py * ts + ts / 2 + 6 });
+      cur = parent.get(cur);
+    }
+
+    if (!interactTarget && tilePath.length > 0 && !this._isBlocked(targetX, targetY)) {
+      tilePath[tilePath.length - 1] = { x: targetX, y: targetY };
+    }
+    return tilePath;
+  }
+
+  _handleRpgTap(clientX, clientY) {
+    const mapData = window.GAME_DATA.RPG_MAPS[this.currentMapId];
+    if (!mapData) return;
+    const ts = window.Sprites.TILE_SIZE;
+    const wPos = this._getRpgWorldTap(clientX, clientY);
+
+    // Cek apakah jari menyentuh NPC, Pintu Portal, atau Meja Interaktif
+    const objs = [];
+    mapData.npcs.forEach((npc) => objs.push({ kind: 'npc', data: npc, x: npc.gx * ts + ts / 2, y: npc.gy * ts + ts / 2 + 8 }));
+    mapData.portals.forEach((p) => objs.push({ kind: 'portal', data: p, x: p.gx * ts + ts / 2, y: p.gy * ts + ts / 2 + 8 }));
+    mapData.interactables.forEach((item) => objs.push({ kind: 'interactable', data: item, x: item.gx * ts + ts / 2, y: item.gy * ts + ts / 2 + 8 }));
+
+    let tappedObj = null;
+    let bestD = 48;
+    for (const o of objs) {
+      const d = Math.hypot(wPos.x - o.x, wPos.y - o.y);
+      if (d < bestD) {
+        bestD = d;
+        tappedObj = o;
+      }
+    }
+
+    if (tappedObj) {
+      const playerDist = Math.hypot(this.player.x - tappedObj.x, this.player.y - tappedObj.y);
+      if (playerDist < 78) {
+        this.tapPath = [];
+        this.tapMarker = null;
+        this.pendingInteractTarget = null;
+        this._detectNearby();
+        this.interact();
+        return;
+      }
+      const path = this._findTapPath(tappedObj.x, tappedObj.y, tappedObj);
+      if (path.length) {
+        this.tapPath = path;
+        this.pendingInteractTarget = tappedObj;
+        this.tapMarker = { x: tappedObj.x, y: tappedObj.y, createdAt: performance.now() };
+        this.tapStuckTimer = 0;
+      }
+      return;
+    }
+
+    this.pendingInteractTarget = null;
+    const path = this._findTapPath(wPos.x, wPos.y, null);
+    if (path.length) {
+      const last = path[path.length - 1];
+      this.tapPath = path;
+      this.tapMarker = { x: last.x, y: last.y, createdAt: performance.now() };
+      this.tapStuckTimer = 0;
+    }
   }
 
   start(mapId = 'hub', preservePosition = false) {
@@ -61,6 +246,9 @@ class RpgEngine {
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = null;
     this.keys = {};
+    this.tapPath = [];
+    this.tapMarker = null;
+    this.pendingInteractTarget = null;
     this._hidePrompt();
   }
 
@@ -68,6 +256,10 @@ class RpgEngine {
     const mapData = window.GAME_DATA.RPG_MAPS[mapId];
     if (!mapData) return;
     this.currentMapId = mapId;
+    this.tapPath = [];
+    this.tapMarker = null;
+    this.pendingInteractTarget = null;
+    this.tapStuckTimer = 0;
     const ts = window.Sprites.TILE_SIZE;
     const spawn = customSpawn || mapData.spawn;
     this.player.x = spawn.x * ts;
@@ -118,12 +310,12 @@ class RpgEngine {
   }
 
   update(dt, now) {
-    // Jangan gerakkan karakter jika dialog atau modal sedang terbuka
+    // Jangan gerakkan karakter jika layar wajib landscape, dialog, atau modal terbuka
     const isDialogOpen = window.uiManager && window.uiManager.activeDialog !== null;
     const hasOpenModal = document.querySelector('.modal-backdrop:not(.hidden)') !== null;
-    if (isDialogOpen || hasOpenModal) {
+    if (this.orientationPaused || isDialogOpen || hasOpenModal) {
       this.player.isMoving = false;
-      this._hidePrompt();
+      if (this.orientationPaused || hasOpenModal) this._hidePrompt();
       return;
     }
 
@@ -133,6 +325,36 @@ class RpgEngine {
     if (this.keys['KeyS'] || this.keys['ArrowDown']) dy += 1;
     if (this.keys['KeyA'] || this.keys['ArrowLeft']) dx -= 1;
     if (this.keys['KeyD'] || this.keys['ArrowRight']) dx += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      this.tapPath = [];
+      this.tapMarker = null;
+      this.pendingInteractTarget = null;
+      this.tapStuckTimer = 0;
+    } else if (this.tapPath.length > 0) {
+      const wp = this.tapPath[0];
+      const vx = wp.x - this.player.x;
+      const vy = wp.y - this.player.y;
+      const dist = Math.hypot(vx, vy);
+      if (dist <= Math.max(8, this.player.speed * dt)) {
+        if (!this._isBlocked(wp.x, wp.y)) {
+          this.player.x = wp.x;
+          this.player.y = wp.y;
+        }
+        this.tapPath.shift();
+        if (this.tapPath.length === 0) {
+          this.tapMarker = null;
+          if (this.pendingInteractTarget) {
+            this.pendingInteractTarget = null;
+            this._detectNearby(now);
+            this.interact();
+          }
+        }
+      } else {
+        dx = vx / dist;
+        dy = vy / dist;
+      }
+    }
 
     this.player.isMoving = dx !== 0 || dy !== 0;
 
@@ -147,6 +369,8 @@ class RpgEngine {
         this.player.dir = dy < 0 ? 'up' : 'down';
       }
 
+      const prevX = this.player.x;
+      const prevY = this.player.y;
       const nextX = this.player.x + dx * this.player.speed * dt;
       const nextY = this.player.y + dy * this.player.speed * dt;
 
@@ -155,6 +379,20 @@ class RpgEngine {
       }
       if (!this._isBlocked(this.player.x, nextY)) {
         this.player.y = nextY;
+      }
+
+      if (this.tapPath.length > 0) {
+        if (Math.hypot(this.player.x - prevX, this.player.y - prevY) < 0.2) {
+          this.tapStuckTimer += dt;
+          if (this.tapStuckTimer > 0.45) {
+            this.tapPath = [];
+            this.tapMarker = null;
+            this.pendingInteractTarget = null;
+            this.tapStuckTimer = 0;
+          }
+        } else {
+          this.tapStuckTimer = 0;
+        }
       }
 
       this.player.animFrame += dt * 24;
@@ -529,6 +767,22 @@ class RpgEngine {
       }
     }
 
+    // 1b. Gambar penanda titik tap tujuan di lantai (kontrol sentuh Mobile)
+    if (this.tapMarker) {
+      const pulse = 10 + 5 * Math.sin(now * 0.012);
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(this.tapMarker.x, this.tapMarker.y + 10, pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.beginPath();
+      ctx.arc(this.tapMarker.x, this.tapMarker.y + 10, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // 2. Gambar NPC, Player, & Data-Bot diurutkan berdasarkan posisi Y (depth sorting + culling)
     const entities = [];
     mapData.npcs.forEach((npc) => {
@@ -637,8 +891,9 @@ class BlueprintEngine {
     this.l3LastCutId = null;
     this.timerLeft = 0;
     this.timerActive = false;
-    this.sandboxBreakMode = false;
-    this.sandboxMoveMode = false;
+    this.orientationPaused = false;
+    this.sandboxSourceId = null;
+    this.sandboxTargetId = null;
     this.movingNode = null;
     this.moveOffset = { x: 0, y: 0 };
     this.sandboxCounter = 3;
@@ -649,6 +904,9 @@ class BlueprintEngine {
     this.botBubble = '';
     this.mentorPopupOpen = false;
     this.mentorOnClose = null;
+    this.mentorFullText = '';
+    this.mentorIsTyping = false;
+    this.mentorTypeTimer = null;
     this.lastMentor = { title: 'DR. BYTE:', text: 'Klik titik A lalu titik B (atau seret) untuk memasang kabel.', mode: 'normal', onClose: null, btnLabel: '[Spasi] Mengerti ▶' };
 
     this.rafId = null;
@@ -656,11 +914,18 @@ class BlueprintEngine {
     this._bindEvents();
   }
 
+  setOrientationPaused(paused) {
+    this.orientationPaused = !!paused;
+  }
+
   _bindEvents() {
     if (!this.canvas) return;
 
-    this.canvas.addEventListener('mousedown', (e) => {
-      if (e.button === 2) return; // Klik kanan ditangani contextmenu
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (e.button === 2 || this.orientationPaused) return; // Klik kanan ditangani contextmenu
+      const isTouch = e.pointerType === 'touch';
+      const nodeSnap = isTouch ? 44 : this.SNAP_RADIUS;
+      const linkHit = isTouch ? 20 : 12;
       const pos = this._getVirtualPos(e);
       this.mousePos = pos;
 
@@ -668,7 +933,7 @@ class BlueprintEngine {
 
       // Misi 1: Klik langsung Switch Pusat di kanvas untuk Uji Mati (SPOF)
       if (this.levelId === 1 && this.simState === 'spof_ready') {
-        const node = this._findNodeAt(pos.x, pos.y);
+        const node = this._findNodeAt(pos.x, pos.y, nodeSnap);
         if (node && node.id === 'sw') {
           this.triggerLevel1Spof();
         }
@@ -677,7 +942,7 @@ class BlueprintEngine {
 
       // Mode Alat Tester (Level 2 Binary Search)
       if (this.tool === 'tester' && this.simState === 'troubleshooting') {
-        const node = this._findNodeAt(pos.x, pos.y);
+        const node = this._findNodeAt(pos.x, pos.y, nodeSnap);
         if (node && node.type === 'ttap') {
           this._handleTesterClick(node);
         }
@@ -685,57 +950,90 @@ class BlueprintEngine {
       }
 
       // Mode Geser Perangkat di Sandbox
-      if (this.levelId === 'sandbox' && this.sandboxMoveMode) {
-        const node = this._findNodeAt(pos.x, pos.y);
+      if (this.levelId === 'sandbox' && this.tool === 'move') {
+        const node = this._findNodeAt(pos.x, pos.y, nodeSnap);
         if (node) {
           this.movingNode = node;
           this.moveOffset = { x: pos.x - node.x, y: pos.y - node.y };
+          try { this.canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
         }
         return;
       }
 
-      // Mode Putus Kabel Manual di Sandbox
-      if (this.levelId === 'sandbox' && this.sandboxBreakMode) {
-        const link = this._findLinkAt(pos.x, pos.y);
+      // Mode Simulasi Putus / Sambung Kabel di Sandbox
+      if (this.levelId === 'sandbox' && this.tool === 'break') {
+        const link = this._findLinkAt(pos.x, pos.y, linkHit);
         if (link) {
+          this.links.forEach((l) => { l.isBackup = false; });
           link.isBroken = !link.isBroken;
+          const na = this._getNode(link.a);
+          const nb = this._getNode(link.b);
+          if (na && nb) {
+            this._showCanvasToast(
+              (na.x + nb.x) / 2,
+              (na.y + nb.y) / 2 - 14,
+              link.isBroken ? '⚡ Kabel Diputus!' : '🔧 Kabel Disambung!'
+            );
+          }
           if (window.audioManager) {
             link.isBroken ? window.audioManager.playError() : window.audioManager.playSnap();
           }
           this._updateBudgetAndDiagnosis();
-          return;
         }
+        return;
       }
 
       // Klik segmen kabel putus yang sudah ditemukan untuk memperbaikinya
       if (this.simState === 'troubleshooting' && this.l2FaultFound) {
-        const link = this._findLinkAt(pos.x, pos.y);
+        const link = this._findLinkAt(pos.x, pos.y, linkHit);
         if (link && link.isBroken) {
           this._repairBrokenLink(link);
           return;
         }
       }
 
-      // Mode Hapus Kabel
+      // Mode Hapus (Kabel, atau Perangkat khusus di Sandbox)
       if (this.tool === 'delete') {
-        const link = this._findLinkAt(pos.x, pos.y);
-        if (link) this._removeLink(link);
+        const link = this._findLinkAt(pos.x, pos.y, linkHit);
+        if (link) {
+          this._removeLink(link);
+          return;
+        }
+        if (this.levelId === 'sandbox') {
+          const node = this._findNodeAt(pos.x, pos.y, nodeSnap);
+          if (node) {
+            if (this.nodes.length <= 2) {
+              if (window.audioManager) window.audioManager.playError();
+              this._showCanvasToast(node.x, node.y - 34, 'Minimal sisakan 2 perangkat!');
+              return;
+            }
+            this.nodes = this.nodes.filter((n) => n.id !== node.id);
+            this.links = this.links.filter((l) => l.a !== node.id && l.b !== node.id);
+            this._syncSandboxEndpoints();
+            if (window.audioManager) window.audioManager.playDelete();
+            this._updateBudgetAndDiagnosis();
+          }
+        }
         return;
       }
 
       // Mode Tarik Kabel (Drag-and-Drop atau Klik-ke-Klik)
       if (this.tool === 'wire') {
-        const node = this._findNodeAt(pos.x, pos.y);
+        const node = this._findNodeAt(pos.x, pos.y, nodeSnap);
         if (node) {
           this.dragStartNode = node;
           this.isDragging = true;
+          try { this.canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
         } else {
           this.selectedNode = null;
         }
       }
     });
 
-    this.canvas.addEventListener('mousemove', (e) => {
+    this.canvas.addEventListener('pointermove', (e) => {
+      const isTouch = e.pointerType === 'touch';
+      const nodeSnap = isTouch ? 44 : this.SNAP_RADIUS;
+      const linkHit = isTouch ? 20 : 12;
       const pos = this._getVirtualPos(e);
       this.mousePos = pos;
       if (this.levelId === 'sandbox' && this.movingNode) {
@@ -753,12 +1051,17 @@ class BlueprintEngine {
         });
         return;
       }
-      this.hoverNode = this._findNodeAt(pos.x, pos.y);
-      this.hoverLink = this.hoverNode ? null : this._findLinkAt(pos.x, pos.y);
+      this.hoverNode = this._findNodeAt(pos.x, pos.y, nodeSnap);
+      this.hoverLink = this.hoverNode ? null : this._findLinkAt(pos.x, pos.y, linkHit);
     });
 
-    this.canvas.addEventListener('mouseup', (e) => {
-      if (this.mentorPopupOpen) {
+    const handlePointerEnd = (e) => {
+      try {
+        if (this.canvas.hasPointerCapture?.(e.pointerId)) {
+          this.canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch (_) {}
+      if (this.mentorPopupOpen || this.orientationPaused) {
         this.movingNode = null;
         this.dragStartNode = null;
         this.isDragging = false;
@@ -770,14 +1073,15 @@ class BlueprintEngine {
         return;
       }
       if (e.button === 2 || this.tool !== 'wire' || this.simState === 'running') return;
+      const nodeSnap = e.pointerType === 'touch' ? 44 : this.SNAP_RADIUS;
       const pos = this._getVirtualPos(e);
-      const endNode = this._findNodeAt(pos.x, pos.y);
+      const endNode = this._findNodeAt(pos.x, pos.y, nodeSnap);
 
       if (this.dragStartNode && endNode && endNode.id !== this.dragStartNode.id) {
         this._addLink(this.dragStartNode, endNode);
         this.selectedNode = null;
       } else if (this.dragStartNode && endNode && endNode.id === this.dragStartNode.id) {
-        // Klik-ke-klik fallback
+        // Klik-ke-klik / ketuk-ke-ketuk fallback
         if (!this.selectedNode) {
           this.selectedNode = endNode;
         } else if (this.selectedNode.id === endNode.id) {
@@ -792,7 +1096,9 @@ class BlueprintEngine {
 
       this.dragStartNode = null;
       this.isDragging = false;
-    });
+    };
+    this.canvas.addEventListener('pointerup', handlePointerEnd);
+    this.canvas.addEventListener('pointercancel', handlePointerEnd);
 
     this.canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -810,6 +1116,14 @@ class BlueprintEngine {
     document.getElementById('tool-delete')?.addEventListener('click', () => {
       if (this.mentorPopupOpen) return;
       this.setTool('delete');
+    });
+    document.getElementById('tool-move')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this.setTool('move');
+    });
+    document.getElementById('tool-break')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this.setTool('break');
     });
     document.getElementById('tool-tester')?.addEventListener('click', () => {
       if (this.mentorPopupOpen) return;
@@ -842,7 +1156,7 @@ class BlueprintEngine {
     });
     document.getElementById('btn-bp-dialog-next')?.addEventListener('click', () => {
       if (window.audioManager) window.audioManager.playInteract();
-      this.closeMentorPopup();
+      this.advanceMentorPopup();
     });
     document.getElementById('btn-bp-mentor-recall')?.addEventListener('click', () => {
       if (this.mentorPopupOpen) return;
@@ -851,7 +1165,7 @@ class BlueprintEngine {
       this._openMentorPopup(lm.title, lm.text, lm.mode, lm.onClose, lm.btnLabel, lm.speaker);
     });
 
-    // Tombol Mode Sandbox
+    // Tombol Mode Sandbox (Perangkat & Template Topologi)
     document.getElementById('sb-add-pc')?.addEventListener('click', () => {
       if (this.mentorPopupOpen) return;
       this._addSandboxNode('pc');
@@ -864,35 +1178,25 @@ class BlueprintEngine {
       if (this.mentorPopupOpen) return;
       this._addSandboxNode('server');
     });
-    document.getElementById('sb-toggle-move')?.addEventListener('click', (e) => {
+    document.getElementById('sb-tpl-star')?.addEventListener('click', () => {
       if (this.mentorPopupOpen) return;
-      this.sandboxMoveMode = !this.sandboxMoveMode;
-      if (this.sandboxMoveMode) {
-        this.sandboxBreakMode = false;
-        const brk = document.getElementById('sb-toggle-break');
-        if (brk) {
-          brk.textContent = '✂ Mode Putus Kabel';
-          brk.style.boxShadow = 'none';
-        }
-      }
-      e.target.textContent = this.sandboxMoveMode ? '✋ Geser: AKTIF' : '✋ Geser Perangkat';
-      e.target.style.boxShadow = this.sandboxMoveMode ? '0 0 12px rgba(56,189,248,0.7)' : 'none';
-      if (this.canvas) this.canvas.style.cursor = this.sandboxMoveMode ? 'grab' : 'crosshair';
+      this._loadSandboxTemplate('star');
     });
-    document.getElementById('sb-toggle-break')?.addEventListener('click', (e) => {
+    document.getElementById('sb-tpl-bus')?.addEventListener('click', () => {
       if (this.mentorPopupOpen) return;
-      this.sandboxBreakMode = !this.sandboxBreakMode;
-      if (this.sandboxBreakMode) {
-        this.sandboxMoveMode = false;
-        const mv = document.getElementById('sb-toggle-move');
-        if (mv) {
-          mv.textContent = '✋ Geser Perangkat';
-          mv.style.boxShadow = 'none';
-        }
-      }
-      e.target.textContent = this.sandboxBreakMode ? '🔧 Mode Putus: AKTIF' : '✂ Mode Putus Kabel';
-      e.target.style.boxShadow = this.sandboxBreakMode ? '0 0 12px rgba(239,68,68,0.6)' : 'none';
-      if (this.canvas) this.canvas.style.cursor = this.sandboxBreakMode ? 'pointer' : 'crosshair';
+      this._loadSandboxTemplate('bus');
+    });
+    document.getElementById('sb-tpl-mesh')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this._loadSandboxTemplate('mesh');
+    });
+    document.getElementById('sb-tpl-hybrid')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this._loadSandboxTemplate('hybrid');
+    });
+    document.getElementById('sb-tpl-clear')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this._loadSandboxTemplate('clear');
     });
   }
 
@@ -914,19 +1218,19 @@ class BlueprintEngine {
     };
   }
 
-  _findNodeAt(x, y) {
+  _findNodeAt(x, y, radius = this.SNAP_RADIUS) {
     for (const n of this.nodes) {
-      if (Math.hypot(x - n.x, y - n.y) <= this.SNAP_RADIUS) return n;
+      if (Math.hypot(x - n.x, y - n.y) <= radius) return n;
     }
     return null;
   }
 
-  _findLinkAt(x, y) {
+  _findLinkAt(x, y, hitRadius = 12) {
     for (const l of this.links) {
       const a = this._getNode(l.a);
       const b = this._getNode(l.b);
       if (!a || !b) continue;
-      if (this._distToSegment(x, y, a.x, a.y, b.x, b.y) <= 12) return l;
+      if (this._distToSegment(x, y, a.x, a.y, b.x, b.y) <= hitRadius) return l;
     }
     return null;
   }
@@ -967,27 +1271,17 @@ class BlueprintEngine {
     this.l3LastCutId = null;
     this.timerLeft = meta.timer || 0;
     this.timerActive = meta.timer > 0;
-    this.sandboxBreakMode = false;
-    this.sandboxMoveMode = false;
     this.movingNode = null;
     this.sandboxCounter = 3;
+    this.sandboxSourceId = null;
+    this.sandboxTargetId = null;
+    if (levelId === 'sandbox') this._syncSandboxEndpoints();
     this.sparks = [];
     this.hintGuides = [];
     this.rejectedLinks = [];
     this.canvasToasts = [];
     this.botBubble = '';
     this.closeMentorPopup(true);
-
-    const sbMoveBtn = document.getElementById('sb-toggle-move');
-    if (sbMoveBtn) {
-      sbMoveBtn.textContent = '✋ Geser Perangkat';
-      sbMoveBtn.style.boxShadow = 'none';
-    }
-    const sbBreakBtn = document.getElementById('sb-toggle-break');
-    if (sbBreakBtn) {
-      sbBreakBtn.textContent = '✂ Mode Putus Kabel';
-      sbBreakBtn.style.boxShadow = 'none';
-    }
 
     this.setTool('wire');
     document.getElementById('bp-level-badge').textContent = meta.badge;
@@ -1015,6 +1309,8 @@ class BlueprintEngine {
     }
 
     document.getElementById('tool-tester')?.classList.toggle('hidden', !meta.hasTester);
+    document.getElementById('tool-move')?.classList.toggle('hidden', levelId !== 'sandbox');
+    document.getElementById('tool-break')?.classList.toggle('hidden', levelId !== 'sandbox');
     document.getElementById('sandbox-palette')?.classList.toggle('hidden', levelId !== 'sandbox');
     document.getElementById('bp-quick-tip')?.classList.toggle('hidden', levelId === 'sandbox');
     document.getElementById('btn-spof-test')?.classList.add('hidden');
@@ -1053,7 +1349,7 @@ class BlueprintEngine {
   }
 
   _updateTimer(dt) {
-    if (!this.timerActive || this.simState === 'won' || this.simState === 'timeout' || this.mentorPopupOpen) return;
+    if (!this.timerActive || this.simState === 'running' || this.simState === 'won' || this.simState === 'timeout' || this.mentorPopupOpen || this.orientationPaused) return;
     this.timerLeft = Math.max(0, this.timerLeft - dt);
     const timerBox = document.getElementById('bp-timer-box');
     const timerText = document.getElementById('bp-timer-text');
@@ -1081,11 +1377,17 @@ class BlueprintEngine {
 
   setTool(toolName) {
     this.tool = toolName;
-    ['wire', 'delete', 'tester'].forEach((t) => {
+    ['wire', 'delete', 'move', 'break', 'tester'].forEach((t) => {
       document.getElementById(`tool-${t}`)?.classList.toggle('active', t === toolName);
     });
     if (this.canvas) {
-      this.canvas.style.cursor = toolName === 'delete' ? 'not-allowed' : toolName === 'tester' ? 'help' : 'crosshair';
+      const cursorMap = {
+        delete: 'not-allowed',
+        move: 'grab',
+        break: 'pointer',
+        tester: 'help'
+      };
+      this.canvas.style.cursor = cursorMap[toolName] || 'crosshair';
     }
   }
 
@@ -1195,10 +1497,11 @@ class BlueprintEngine {
     const meta = window.GAME_DATA.LEVEL_META[this.levelId];
     const used = this._getUsedMeters();
     const max = this._getActiveBudget();
-    const pct = Math.min(100, Math.round((used / max) * 100));
-    const over = used > max;
+    const isSandbox = this.levelId === 'sandbox';
+    const pct = isSandbox ? Math.min(100, Math.round((used / 120) * 100)) : Math.min(100, Math.round((used / max) * 100));
+    const over = !isSandbox && used > max;
 
-    document.getElementById('bp-budget-text').textContent = `${used}m / ${max}m`;
+    document.getElementById('bp-budget-text').textContent = isSandbox ? `${used}m (Bebas)` : `${used}m / ${max}m`;
     const bar = document.getElementById('bp-budget-bar');
     if (bar) {
       bar.style.width = `${pct}%`;
@@ -1342,8 +1645,9 @@ class BlueprintEngine {
         ];
       } else {
         steps = [
-          { text: '1. Tambah perangkat & tarik kabel bebas', done: this.links.length > 0 },
-          { text: '2. Klik [🚀 JALANKAN TES] untuk simulasikan rute', done: this.simState === 'running' }
+          { text: '1. Pilih Template (Star/Bus/Mesh/Hybrid) atau tambah perangkat', done: this.nodes.length >= 2 },
+          { text: '2. Rancang kabel atau uji gangguan pakai [⚡ Putus Kabel]', done: this.links.length > 0 },
+          { text: '3. Klik [🚀 UJI KIRIM PAKET] untuk meluncurkan Data-Bot', done: this.simState === 'running' }
         ];
       }
 
@@ -1367,7 +1671,7 @@ class BlueprintEngine {
     const testerBtn = document.getElementById('tool-tester');
     const wireBtn = document.getElementById('tool-wire');
     if (testBtn) {
-      let label = '🚀 JALANKAN TES';
+      let label = this.levelId === 'sandbox' ? '🚀 UJI KIRIM PAKET' : '🚀 JALANKAN TES';
       let disabled = false;
 
       if (over) {
@@ -1385,6 +1689,9 @@ class BlueprintEngine {
       } else if (this.simState === 'repaired') {
         label = '🚀 JALANKAN TES ULANG';
         disabled = false;
+      } else if (this.levelId === 'sandbox' && (this.links.length === 0 || this.nodes.length < 2)) {
+        label = 'Pasang Kabel / Pilih Template';
+        disabled = true;
       } else if (this.levelId !== 'sandbox' && !ready) {
         label = `Lengkapi Kabel (${prog.short})`;
         disabled = true;
@@ -1431,6 +1738,7 @@ class BlueprintEngine {
   _openMentorPopup(title, text, mode = 'normal', onClose = null, btnLabel = '[Spasi] Mengerti ▶', speaker = 'drbyte') {
     const overlay = document.getElementById('bp-dialog-overlay');
     const card = document.getElementById('bp-dialog-card');
+    const speakerEl = document.getElementById('bp-dialog-speaker');
     const tag = document.getElementById('bp-dialog-tag');
     const headline = document.getElementById('bp-dialog-title');
     const body = document.getElementById('bp-dialog-text');
@@ -1442,11 +1750,16 @@ class BlueprintEngine {
     this.selectedNode = null;
     this.isDragging = false;
     this.movingNode = null;
+    if (this.mentorTypeTimer) clearInterval(this.mentorTypeTimer);
+    this.mentorTypeTimer = null;
 
     card.classList.remove('error', 'success');
     if (mode === 'error') card.classList.add('error');
     if (mode === 'success') card.classList.add('success');
 
+    if (speakerEl) {
+      speakerEl.textContent = speaker === 'bank' ? 'Kepala IT Bank' : 'Dr. Byte';
+    }
     if (tag) {
       if (speaker === 'bank') {
         tag.textContent = 'KEPALA IT BANK — EVALUASI ANGGARAN';
@@ -1455,7 +1768,6 @@ class BlueprintEngine {
       }
     }
     if (headline) headline.textContent = title;
-    if (body) body.textContent = text;
     if (btn) btn.textContent = btnLabel;
     if (avatarCanvas && typeof window.Sprites?.drawAvatar === 'function') {
       window.Sprites.drawAvatar(avatarCanvas, speaker || 'drbyte');
@@ -1463,12 +1775,55 @@ class BlueprintEngine {
 
     this.mentorOnClose = typeof onClose === 'function' ? onClose : null;
     this.mentorPopupOpen = true;
+    this.mentorFullText = String(text || '');
     document.getElementById('blueprint-screen')?.classList.add('bp-popup-locked');
     overlay.classList.remove('hidden');
     btn?.focus();
+
+    if (body) {
+      body.textContent = '';
+      this.mentorIsTyping = true;
+      let idx = 0;
+      this.mentorTypeTimer = setInterval(() => {
+        if (!this.mentorPopupOpen) {
+          clearInterval(this.mentorTypeTimer);
+          this.mentorTypeTimer = null;
+          this.mentorIsTyping = false;
+          return;
+        }
+        idx++;
+        body.textContent = this.mentorFullText.slice(0, idx);
+        if (idx % 3 === 0 && window.audioManager?.playBlip) {
+          window.audioManager.playBlip();
+        }
+        if (idx >= this.mentorFullText.length) {
+          clearInterval(this.mentorTypeTimer);
+          this.mentorTypeTimer = null;
+          this.mentorIsTyping = false;
+        }
+      }, 20);
+    } else {
+      this.mentorIsTyping = false;
+    }
+  }
+
+  advanceMentorPopup() {
+    if (!this.mentorPopupOpen) return;
+    const body = document.getElementById('bp-dialog-text');
+    if (this.mentorIsTyping) {
+      if (this.mentorTypeTimer) clearInterval(this.mentorTypeTimer);
+      this.mentorTypeTimer = null;
+      this.mentorIsTyping = false;
+      if (body) body.textContent = this.mentorFullText;
+      return;
+    }
+    this.closeMentorPopup();
   }
 
   closeMentorPopup(silent = false) {
+    if (this.mentorTypeTimer) clearInterval(this.mentorTypeTimer);
+    this.mentorTypeTimer = null;
+    this.mentorIsTyping = false;
     const overlay = document.getElementById('bp-dialog-overlay');
     if (overlay) overlay.classList.add('hidden');
     this.mentorPopupOpen = false;
@@ -2106,43 +2461,194 @@ class BlueprintEngine {
   }
 
   // --- MODE BEBAS (SANDBOX) ---
+  _syncSandboxEndpoints() {
+    if (!this.nodes.length) {
+      this.sandboxSourceId = null;
+      this.sandboxTargetId = null;
+      return;
+    }
+    const endpoints = this.nodes.filter((n) => n.type === 'pc' || n.type === 'server');
+    const pool = endpoints.length >= 2 ? endpoints : this.nodes;
+    if (!this._getNode(this.sandboxSourceId)) {
+      this.sandboxSourceId = pool[0].id;
+    }
+    if (!this._getNode(this.sandboxTargetId) || this.sandboxTargetId === this.sandboxSourceId) {
+      const other = [...pool].reverse().find((n) => n.id !== this.sandboxSourceId);
+      this.sandboxTargetId = other ? other.id : null;
+    }
+  }
+
   _addSandboxNode(type) {
     if (window.audioManager) window.audioManager.playInteract();
     this.sandboxCounter++;
     const labelMap = { pc: 'PC', switch: 'Switch', server: 'Server' };
     const x = 140 + ((this.sandboxCounter * 137) % 720);
-    const y = 110 + ((this.sandboxCounter * 97) % 340);
-    this.nodes.push({
+    const y = 135 + ((this.sandboxCounter * 97) % 320);
+    const newNode = {
       id: `sb_${this.sandboxCounter}`,
       label: `${labelMap[type] || 'Node'} ${this.sandboxCounter}`,
       type,
       x,
       y,
       online: true
-    });
+    };
+    this.nodes.push(newNode);
+    if (type !== 'switch') {
+      this.sandboxTargetId = newNode.id;
+    }
+    this._syncSandboxEndpoints();
+    this._updateBudgetAndDiagnosis();
+  }
+
+  _loadSandboxTemplate(tplName) {
+    if (window.audioManager) window.audioManager.playInteract();
+    this.bot.active = false;
+    this.simState = 'idle';
+    this.selectedNode = null;
+    this.dragStartNode = null;
+    this.links = [];
+    this.nodes = [];
+
+    const makeLink = (aId, bId, pxPerMeter = 42) => {
+      const a = this._getNode(aId);
+      const b = this._getNode(bId);
+      if (!a || !b) return;
+      const meters = Math.max(1, Math.round(Math.hypot(a.x - b.x, a.y - b.y) / pxPerMeter));
+      this.links.push({ id: `${aId}-${bId}`, a: aId, b: bId, meters, isBroken: false, isBackup: false });
+    };
+
+    const topoEl = document.getElementById('diag-topology-type');
+    if (tplName === 'star') {
+      this.nodes = [
+        { id: 'sb_sw', label: 'Switch Pusat', type: 'switch', x: 500, y: 300, online: true },
+        { id: 'sb_c1', label: 'Klien 1', type: 'pc', x: 230, y: 205, online: true },
+        { id: 'sb_c2', label: 'Klien 2', type: 'pc', x: 230, y: 405, online: true },
+        { id: 'sb_c3', label: 'Klien 3', type: 'pc', x: 500, y: 125, online: true },
+        { id: 'sb_c4', label: 'Klien 4', type: 'pc', x: 770, y: 205, online: true },
+        { id: 'sb_c5', label: 'Klien 5', type: 'pc', x: 770, y: 405, online: true }
+      ];
+      ['sb_c1', 'sb_c2', 'sb_c3', 'sb_c4', 'sb_c5'].forEach((id) => makeLink(id, 'sb_sw', 45));
+      this.sandboxSourceId = 'sb_c1';
+      this.sandboxTargetId = 'sb_c5';
+      if (topoEl) topoEl.textContent = 'Template: Star (Bintang)';
+      this._setMentorMessage('TEMPLATE STAR DIMUAT:', 'Coba klik [⚡ Putus Kabel] pada Klien 2 lalu [🚀 UJI KIRIM PAKET] — paket tetap sampai ke Klien 5! Kalau Switch putus, semua lumpuh.');
+    } else if (tplName === 'bus') {
+      this.nodes = [
+        { id: 'sb_tl', label: 'Terminator 50Ω', type: 'terminator', x: 105, y: 300, online: true },
+        { id: 'sb_t1', label: 'T1', type: 'ttap', x: 225, y: 300, online: true },
+        { id: 'sb_t2', label: 'T2', type: 'ttap', x: 405, y: 300, online: true },
+        { id: 'sb_t3', label: 'T3', type: 'ttap', x: 595, y: 300, online: true },
+        { id: 'sb_t4', label: 'T4', type: 'ttap', x: 775, y: 300, online: true },
+        { id: 'sb_tr', label: 'Terminator 50Ω', type: 'terminator', x: 895, y: 300, online: true },
+        { id: 'sb_m1', label: 'Mesin 1', type: 'pc', x: 225, y: 155, online: true },
+        { id: 'sb_m2', label: 'Mesin 2', type: 'pc', x: 405, y: 445, online: true },
+        { id: 'sb_m3', label: 'Mesin 3', type: 'pc', x: 595, y: 155, online: true },
+        { id: 'sb_m4', label: 'Mesin 4', type: 'pc', x: 775, y: 445, online: true }
+      ];
+      [['sb_tl', 'sb_t1'], ['sb_t1', 'sb_t2'], ['sb_t2', 'sb_t3'], ['sb_t3', 'sb_t4'], ['sb_t4', 'sb_tr'],
+       ['sb_m1', 'sb_t1'], ['sb_m2', 'sb_t2'], ['sb_m3', 'sb_t3'], ['sb_m4', 'sb_t4']].forEach(([a, b]) => makeLink(a, b, 92));
+      this.sandboxSourceId = 'sb_m1';
+      this.sandboxTargetId = 'sb_m4';
+      if (topoEl) topoEl.textContent = 'Template: Bus (Linier)';
+      this._setMentorMessage('TEMPLATE BUS DIMUAT:', 'Hemat kabel dengan jalur lurus! Coba klik [⚡ Putus Kabel] pada segmen T2–T3 untuk membuktikan jalur ke Mesin 4 langsung terhenti.');
+    } else if (tplName === 'mesh') {
+      this.nodes = [
+        { id: 'sb_n1', label: 'Server 1', type: 'server', x: 210, y: 300, online: true },
+        { id: 'sb_n2', label: 'Server 2', type: 'server', x: 400, y: 145, online: true },
+        { id: 'sb_n3', label: 'Server 3', type: 'server', x: 640, y: 145, online: true },
+        { id: 'sb_n4', label: 'Server 4', type: 'server', x: 500, y: 455, online: true },
+        { id: 'sb_n5', label: 'Server 5', type: 'server', x: 790, y: 300, online: true }
+      ];
+      [['sb_n1', 'sb_n2'], ['sb_n2', 'sb_n3'], ['sb_n3', 'sb_n5'], ['sb_n1', 'sb_n4'], ['sb_n4', 'sb_n5'], ['sb_n2', 'sb_n4']]
+        .forEach(([a, b]) => makeLink(a, b, 42));
+      this.sandboxSourceId = 'sb_n1';
+      this.sandboxTargetId = 'sb_n5';
+      if (topoEl) topoEl.textContent = 'Template: Partial Mesh';
+      this._setMentorMessage('TEMPLATE MESH DIMUAT:', 'Coba putus salah satu kabel utama pakai [⚡ Putus Kabel] lalu klik [🚀 UJI KIRIM PAKET] untuk melihat Data-Bot berbelok ke rute cadangan!');
+    } else if (tplName === 'hybrid') {
+      this.nodes = [
+        { id: 'sb_l1', label: 'Loket 1', type: 'pc', x: 115, y: 155, online: true },
+        { id: 'sb_l2', label: 'Loket 2', type: 'pc', x: 115, y: 295, online: true },
+        { id: 'sb_sw', label: 'Switch Loket', type: 'switch', x: 255, y: 225, online: true },
+        { id: 'sb_dm', label: 'Server Atas', type: 'server', x: 515, y: 135, online: true },
+        { id: 'sb_i1', label: 'Rawat Inap 1', type: 'pc', x: 280, y: 430, online: true },
+        { id: 'sb_i2', label: 'Rawat Inap 2', type: 'pc', x: 475, y: 430, online: true },
+        { id: 'sb_i3', label: 'Rawat Inap 3', type: 'pc', x: 655, y: 430, online: true },
+        { id: 'sb_gw', label: 'Gateway ICU', type: 'switch', x: 765, y: 295, online: true },
+        { id: 'sb_ic', label: 'Server ICU', type: 'server', x: 895, y: 200, online: true },
+        { id: 'sb_ib', label: 'Backup ICU', type: 'server', x: 895, y: 390, online: true }
+      ];
+      [['sb_l1', 'sb_sw'], ['sb_l2', 'sb_sw'], ['sb_sw', 'sb_dm'], ['sb_dm', 'sb_ic'],
+       ['sb_sw', 'sb_i1'], ['sb_i1', 'sb_i2'], ['sb_i2', 'sb_i3'], ['sb_i3', 'sb_gw'],
+       ['sb_gw', 'sb_ic'], ['sb_gw', 'sb_ib'], ['sb_ic', 'sb_ib']].forEach(([a, b]) => makeLink(a, b, 24));
+      this.sandboxSourceId = 'sb_l1';
+      this.sandboxTargetId = 'sb_ic';
+      if (topoEl) topoEl.textContent = 'Template: Hybrid (Gabungan)';
+      this._setMentorMessage('TEMPLATE HYBRID DIMUAT:', 'Menggabungkan Star (kiri), Bus (bawah), dan Mesh (kanan). Coba putus kabel Server Atas pakai [⚡ Putus Kabel] lalu uji jalur cadangannya!');
+    } else {
+      this.nodes = [
+        { id: 'sb_pc1', label: 'PC 1', type: 'pc', x: 240, y: 295, online: true },
+        { id: 'sb_pc2', label: 'PC 2', type: 'pc', x: 760, y: 295, online: true }
+      ];
+      this.sandboxSourceId = 'sb_pc1';
+      this.sandboxTargetId = 'sb_pc2';
+      if (topoEl) topoEl.textContent = 'Kanvas Kosong (Bebas)';
+      this._setMentorMessage('KANVAS DIKOSONGKAN:', 'Tambah Switch/Server/PC di bar atas, tarik kabel bebas, dan klik [🚀 UJI KIRIM PAKET] kapan saja!');
+    }
+
+    this.sandboxCounter = this.nodes.length + 1;
+    this.setTool('wire');
+    document.getElementById('diag-hop-status').textContent = '-';
+    document.getElementById('diag-delivery-status').textContent = 'Siap Diuji';
     this._updateBudgetAndDiagnosis();
   }
 
   _runSandbox() {
-    if (this.nodes.length < 2) return;
-    const start = this.nodes[0];
-    const end = this.nodes[this.nodes.length - 1];
+    this._syncSandboxEndpoints();
+    this.links.forEach((l) => { l.isBackup = false; });
+    const start = this._getNode(this.sandboxSourceId);
+    const end = this._getNode(this.sandboxTargetId);
+    if (!start || !end) return;
+
     const path = this._findPath(start.id, end.id);
+    const hasBroken = this.links.some((l) => l.isBroken);
 
     if (!path) {
       if (window.audioManager) window.audioManager.playError();
-      document.getElementById('diag-delivery-status').textContent = 'Tidak Terhubung';
-      this._setMentorMessage('SANDBOX (JALUR PUTUS):', `Tidak ada jalur aktif dari ${start.label} ke ${end.label}. Sambungkan kabel atau perbaiki kabel yang terputus!`, 'error', true);
+      document.getElementById('diag-delivery-status').textContent = 'Jalur Terputus!';
+      this._setMentorMessage(
+        'SANDBOX (JALUR PUTUS):',
+        `Tidak ada jalur aktif dari ${start.label} ke ${end.label}. Periksa kabel yang belum tersambung atau sambungkan kembali kabel yang terputus!`,
+        'error',
+        true
+      );
       return;
     }
 
+    if (hasBroken) {
+      for (let i = 0; i < path.length - 1; i++) {
+        const u = path[i];
+        const v = path[i + 1];
+        const lk = this.links.find((l) => !l.isBroken && ((l.a === u && l.b === v) || (l.a === v && l.b === u)));
+        if (lk) lk.isBackup = true;
+      }
+    }
+
+    const used = this._getUsedMeters();
     document.getElementById('diag-hop-status').textContent = path.join(' -> ');
-    document.getElementById('diag-delivery-status').textContent = 'Mengirim Paket...';
+    document.getElementById('diag-delivery-status').textContent = hasBroken ? 'Failover Emas!' : 'Mengirim Paket...';
     this._launchBot(path, () => {
       this.simState = 'idle';
       if (window.audioManager) window.audioManager.playVictory();
-      document.getElementById('diag-delivery-status').textContent = 'Paket Tiba!';
-      this._setMentorMessage('SANDBOX (TRANSMISI SUKSES):', `Data-Bot berhasil meluncur dari ${start.label} ke ${end.label} melewati ${path.length - 1} hop!`, 'success', true);
+      document.getElementById('diag-delivery-status').textContent = hasBroken ? 'Failover Sukses!' : 'Paket Tiba!';
+      this._setMentorMessage(
+        hasBroken ? 'SANDBOX (FAILOVER BERHASIL!):' : 'SANDBOX (TRANSMISI SUKSES):',
+        hasBroken
+          ? `Walau ada kabel yang diputus, Data-Bot tetap berhasil berbelok melewati jalur cadangan dari ${start.label} ke ${end.label} (${path.length - 1} hop, total ${used}m kabel)!`
+          : `Data-Bot berhasil meluncur dari ${start.label} ke ${end.label} melewati ${path.length - 1} hop (total panjang kabel: ${used}m)!`,
+        'success',
+        true
+      );
     });
   }
 
@@ -2575,7 +3081,7 @@ class BlueprintEngine {
       );
       drawZone(418, 48, 195, 110, 'rgba(248, 113, 113, 0.35)', 'rgba(239, 68, 68, 0.05)', 'JALUR ATAS');
     } else {
-      drawZone(40, 60, 920, 460, 'rgba(56, 189, 248, 0.22)', 'rgba(15, 23, 42, 0.28)', 'LAB BEBAS (SANDBOX)', true);
+      drawZone(40, 74, 920, 446, 'rgba(56, 189, 248, 0.22)', 'rgba(15, 23, 42, 0.28)', 'LAB BEBAS (SANDBOX)', true);
     }
   }
 
@@ -2774,6 +3280,21 @@ class BlueprintEngine {
       ctx.fillStyle = '#fef2f2';
       ctx.font = 'bold 11px "Segoe UI", Arial, sans-serif';
       ctx.fillText('⚡ Klik Switch untuk Uji Mati!', 0, h / 2 + 41);
+    }
+
+    // Sandbox: Penanda node ASAL dan TUJUAN
+    if (this.levelId === 'sandbox' && (n.id === this.sandboxSourceId || n.id === this.sandboxTargetId)) {
+      const isSrc = n.id === this.sandboxSourceId;
+      ctx.fillStyle = isSrc ? 'rgba(14, 116, 144, 0.94)' : 'rgba(6, 95, 70, 0.94)';
+      ctx.strokeStyle = isSrc ? '#38bdf8' : '#34d399';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-34, -h / 2 - 22, 68, 17, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9.5px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(isSrc ? '📤 ASAL' : '📥 TUJUAN', 0, -h / 2 - 10);
     }
 
     // Misi 3: Penghitung kabel ringkas di pojok kanan atas node
