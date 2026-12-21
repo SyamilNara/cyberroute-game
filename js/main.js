@@ -304,11 +304,14 @@ document.addEventListener('DOMContentLoaded', () => {
       phase: Math.random() * Math.PI * 2
     }));
 
+    let storyStaticCanvas = null;
+    let storyStaticKey = '';
+
     const drawStoryBg = (now) => {
       if (!storyState || !sCanvas || !sCtx) return;
       const w = sCanvas.clientWidth || window.innerWidth;
       const h = sCanvas.clientHeight || window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetW = Math.max(1, Math.floor(w * dpr));
       const targetH = Math.max(1, Math.floor(h * dpr));
       if (sCanvas.width !== targetW || sCanvas.height !== targetH) {
@@ -321,42 +324,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const isHazard = currStep?.hazard;
       const isBright = currStep?.bright;
 
-      // 1. Langit Senja/Malam CyberCity
-      const sky = sCtx.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, isHazard ? '#1d0914' : isBright ? '#0b1e3f' : '#060d1f');
-      sky.addColorStop(0.55, isHazard ? '#331120' : isBright ? '#17386b' : '#122547');
-      sky.addColorStop(1, isHazard ? '#1e0e18' : isBright ? '#25508a' : '#1b355c');
-      sCtx.fillStyle = sky;
-      sCtx.fillRect(0, 0, w, h);
-
-      // 2. Bintang & Bulan Sabit
-      storyStars.forEach((st) => {
-        const a = 0.3 + 0.7 * Math.abs(Math.sin(now * 0.002 + st.phase));
-        sCtx.fillStyle = `rgba(224, 242, 254, ${a})`;
-        sCtx.fillRect(st.x * w, st.y * h, st.r, st.r);
-      });
-      const moonR = h < 500 ? 18 : 26;
-      sCtx.fillStyle = isHazard ? '#fda4af' : '#fef08a';
-      sCtx.beginPath();
-      sCtx.arc(w * 0.85, h * 0.14, moonR, 0, Math.PI * 2);
-      sCtx.fill();
-      sCtx.fillStyle = isHazard ? '#220b16' : isBright ? '#0e2449' : '#09142b';
-      sCtx.beginPath();
-      sCtx.arc(w * 0.85 + moonR * 0.35, h * 0.14 - moonR * 0.2, moonR * 0.85, 0, Math.PI * 2);
-      sCtx.fill();
-
-      // 3. Siluet Gedung & Skala Proporsional (agar tidak kepotong di HP landscape)
       const dialogReserve = h < 520 ? 116 : 220;
       const groundY = Math.max(Math.round(h * 0.56), Math.min(h - dialogReserve, Math.round(h * 0.69)));
       const sceneScale = Math.max(0.45, Math.min(1, (groundY - 38) / 260));
-
-      sCtx.fillStyle = isHazard ? '#190a14' : '#091429';
-      for (let i = 0; i < 14; i++) {
-        const fh = (75 + ((i * 47) % 105)) * sceneScale;
-        sCtx.fillRect((i / 14) * w, groundY - fh, w / 13, fh);
-      }
-
-      // 4. Gedung Utama CyberCity (Kelurahan, Pabrik, Bank, RSUD)
       const towers = [
         { x: 0.06, w: 0.14, h: 195 * sceneScale, type: 'office', label: 'KELURAHAN' },
         { x: 0.26, w: 0.15, h: 160 * sceneScale, type: 'factory', label: 'PABRIK' },
@@ -364,7 +334,126 @@ document.addEventListener('DOMContentLoaded', () => {
         { x: 0.76, w: 0.16, h: 185 * sceneScale, type: 'rs', label: 'RSUD' }
       ];
 
-      // Kabel antar-gedung
+      // Cache langit, bulan, siluet, & 4 gedung statis ke offscreen canvas
+      const sKey = `${targetW}x${targetH}:${isHazard ? 1 : 0}:${isBright ? 1 : 0}`;
+      if (!storyStaticCanvas || storyStaticKey !== sKey) {
+        if (!storyStaticCanvas && typeof document.createElement === 'function') {
+          storyStaticCanvas = document.createElement('canvas');
+        }
+        if (storyStaticCanvas) {
+          storyStaticCanvas.width = targetW;
+          storyStaticCanvas.height = targetH;
+          const sc = storyStaticCanvas.getContext('2d');
+          sc.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          const sky = sc.createLinearGradient(0, 0, 0, h);
+          sky.addColorStop(0, isHazard ? '#1d0914' : isBright ? '#0b1e3f' : '#060d1f');
+          sky.addColorStop(0.55, isHazard ? '#331120' : isBright ? '#17386b' : '#122547');
+          sky.addColorStop(1, isHazard ? '#1e0e18' : isBright ? '#25508a' : '#1b355c');
+          sc.fillStyle = sky;
+          sc.fillRect(0, 0, w, h);
+
+          const moonR = h < 500 ? 18 : 26;
+          sc.fillStyle = isHazard ? '#fda4af' : '#fef08a';
+          sc.beginPath();
+          sc.arc(w * 0.85, h * 0.14, moonR, 0, Math.PI * 2);
+          sc.fill();
+          sc.fillStyle = isHazard ? '#220b16' : isBright ? '#0e2449' : '#09142b';
+          sc.beginPath();
+          sc.arc(w * 0.85 + moonR * 0.35, h * 0.14 - moonR * 0.2, moonR * 0.85, 0, Math.PI * 2);
+          sc.fill();
+
+          sc.fillStyle = isHazard ? '#190a14' : '#091429';
+          for (let i = 0; i < 14; i++) {
+            const fh = (75 + ((i * 47) % 105)) * sceneScale;
+            sc.fillRect((i / 14) * w, groundY - fh, w / 13, fh);
+          }
+
+          towers.forEach((b, idx) => {
+            const bx = b.x * w;
+            const bw = b.w * w;
+            const by = groundY - b.h;
+            const antH = 26 * sceneScale;
+
+            sc.fillStyle = '#475569';
+            if (b.type === 'factory') {
+              sc.fillRect(bx + bw * 0.2, by - antH, 10 * sceneScale + 2, antH);
+              sc.fillRect(bx + bw * 0.65, by - antH * 0.78, 10 * sceneScale + 2, antH * 0.78);
+            } else {
+              sc.fillRect(bx + bw / 2 - 2, by - antH, 4, antH);
+              sc.fillStyle = isHazard ? '#ef4444' : isBright ? '#10b981' : '#38bdf8';
+              sc.fillRect(bx + bw / 2 - 4, by - antH - 4, 8, 5);
+            }
+
+            sc.fillStyle = '#0d1930';
+            sc.fillRect(bx, by, bw, b.h);
+            sc.fillStyle = '#182b4d';
+            sc.fillRect(bx, by, bw, Math.max(4, 8 * sceneScale));
+            sc.strokeStyle = isHazard && idx >= 2 ? '#ef4444' : isBright ? '#34d399' : '#38bdf8';
+            sc.lineWidth = 2;
+            sc.strokeRect(bx, by, bw, b.h);
+
+            const signPad = Math.max(5, 10 * sceneScale);
+            const signH = Math.max(14, 20 * sceneScale);
+            sc.fillStyle = '#091020';
+            sc.fillRect(bx + signPad, by + 8 * sceneScale, Math.max(20, bw - signPad * 2), signH);
+            sc.fillStyle = isHazard && idx >= 2 ? '#fca5a5' : '#7dd3fc';
+            sc.font = `bold ${Math.max(9, Math.round(11 * sceneScale))}px "Chakra Petch", sans-serif`;
+            sc.textAlign = 'center';
+            sc.fillText(b.label, bx + bw / 2, by + 8 * sceneScale + signH * 0.72);
+
+            const stepY = Math.max(14, Math.round(22 * sceneScale));
+            const stepX = Math.max(14, Math.round(22 * sceneScale));
+            const winW = Math.max(6, Math.round(10 * sceneScale));
+            const winH = Math.max(7, Math.round(12 * sceneScale));
+            for (let wy = by + signH + 14 * sceneScale; wy < groundY - 12 * sceneScale; wy += stepY) {
+              for (let wx = bx + Math.max(8, 14 * sceneScale); wx < bx + bw - Math.max(10, 18 * sceneScale); wx += stepX) {
+                sc.fillStyle = isBright ? 'rgba(253,224,71,0.85)' : (isHazard && idx >= 2 ? 'rgba(239,68,68,0.45)' : 'rgba(250,204,21,0.58)');
+                sc.fillRect(wx, wy, winW, winH);
+              }
+            }
+          });
+
+          sc.fillStyle = '#070d1a';
+          sc.fillRect(0, groundY, w, h - groundY);
+          sc.fillStyle = '#1e293b';
+          sc.fillRect(0, groundY, w, 5);
+
+          const lampH = Math.round(68 * sceneScale);
+          [0.24, 0.74].forEach((lx) => {
+            const px = w * lx;
+            sc.fillStyle = '#475569';
+            sc.fillRect(px - 2, groundY - lampH, 4, lampH);
+            sc.fillStyle = '#facc15';
+            sc.fillRect(px - 5, groundY - lampH - 4, 10, 5);
+            sc.fillStyle = 'rgba(250, 204, 21, 0.1)';
+            sc.beginPath();
+            sc.moveTo(px - 4, groundY - lampH + 2);
+            sc.lineTo(px + 4, groundY - lampH + 2);
+            sc.lineTo(px + 24 * sceneScale, groundY);
+            sc.lineTo(px - 24 * sceneScale, groundY);
+            sc.closePath();
+            sc.fill();
+          });
+
+          storyStaticKey = sKey;
+        }
+      }
+
+      if (storyStaticCanvas && storyStaticCanvas.width > 0) {
+        sCtx.drawImage(storyStaticCanvas, 0, 0, w, h);
+      }
+
+      // Bintang berkelip (setengah bintang di HP agar ekstra ringan)
+      const isTouch = isMobileTouchDevice();
+      storyStars.forEach((st, idx) => {
+        if (isTouch && (idx & 1)) return;
+        const a = 0.3 + 0.7 * Math.abs(Math.sin(now * 0.002 + st.phase));
+        sCtx.fillStyle = `rgba(224, 242, 254, ${a})`;
+        sCtx.fillRect(st.x * w, st.y * h, st.r, st.r);
+      });
+
+      // Kabel antar-gedung + paket data bergerak
       for (let i = 0; i < towers.length - 1; i++) {
         const x1 = (towers[i].x + towers[i].w / 2) * w;
         const y1 = groundY - towers[i].h + 16 * sceneScale;
@@ -393,75 +482,6 @@ document.addEventListener('DOMContentLoaded', () => {
           sCtx.fill();
         }
       }
-
-      towers.forEach((b, idx) => {
-        const bx = b.x * w;
-        const bw = b.w * w;
-        const by = groundY - b.h;
-        const antH = 26 * sceneScale;
-
-        sCtx.fillStyle = '#475569';
-        if (b.type === 'factory') {
-          sCtx.fillRect(bx + bw * 0.2, by - antH, 10 * sceneScale + 2, antH);
-          sCtx.fillRect(bx + bw * 0.65, by - antH * 0.78, 10 * sceneScale + 2, antH * 0.78);
-        } else {
-          sCtx.fillRect(bx + bw / 2 - 2, by - antH, 4, antH);
-          sCtx.fillStyle = isHazard ? '#ef4444' : isBright ? '#10b981' : '#38bdf8';
-          sCtx.fillRect(bx + bw / 2 - 4, by - antH - 4, 8, 5);
-        }
-
-        sCtx.fillStyle = '#0d1930';
-        sCtx.fillRect(bx, by, bw, b.h);
-        sCtx.fillStyle = '#182b4d';
-        sCtx.fillRect(bx, by, bw, Math.max(4, 8 * sceneScale));
-        sCtx.strokeStyle = isHazard && idx >= 2 ? '#ef4444' : isBright ? '#34d399' : '#38bdf8';
-        sCtx.lineWidth = 2;
-        sCtx.strokeRect(bx, by, bw, b.h);
-
-        const signPad = Math.max(5, 10 * sceneScale);
-        const signH = Math.max(14, 20 * sceneScale);
-        sCtx.fillStyle = '#091020';
-        sCtx.fillRect(bx + signPad, by + 8 * sceneScale, Math.max(20, bw - signPad * 2), signH);
-        sCtx.fillStyle = isHazard && idx >= 2 ? '#fca5a5' : '#7dd3fc';
-        sCtx.font = `bold ${Math.max(9, Math.round(11 * sceneScale))}px "Chakra Petch", sans-serif`;
-        sCtx.textAlign = 'center';
-        sCtx.fillText(b.label, bx + bw / 2, by + 8 * sceneScale + signH * 0.72);
-
-        const stepY = Math.max(14, Math.round(22 * sceneScale));
-        const stepX = Math.max(14, Math.round(22 * sceneScale));
-        const winW = Math.max(6, Math.round(10 * sceneScale));
-        const winH = Math.max(7, Math.round(12 * sceneScale));
-        for (let wy = by + signH + 14 * sceneScale; wy < groundY - 12 * sceneScale; wy += stepY) {
-          for (let wx = bx + Math.max(8, 14 * sceneScale); wx < bx + bw - Math.max(10, 18 * sceneScale); wx += stepX) {
-            const off = isHazard && idx >= 2 && Math.sin(now * 0.01 + wx) > 0;
-            sCtx.fillStyle = off ? 'rgba(239,68,68,0.6)' : isBright ? 'rgba(253,224,71,0.85)' : 'rgba(250,204,21,0.58)';
-            sCtx.fillRect(wx, wy, winW, winH);
-          }
-        }
-      });
-
-      // 5. Lantai Plaza Kota + Lampu Jalan + Karakter Berdiri Penuh di Atas Kotak Dialog
-      sCtx.fillStyle = '#070d1a';
-      sCtx.fillRect(0, groundY, w, h - groundY);
-      sCtx.fillStyle = '#1e293b';
-      sCtx.fillRect(0, groundY, w, 5);
-
-      const lampH = Math.round(68 * sceneScale);
-      [0.24, 0.74].forEach((lx) => {
-        const px = w * lx;
-        sCtx.fillStyle = '#475569';
-        sCtx.fillRect(px - 2, groundY - lampH, 4, lampH);
-        sCtx.fillStyle = '#facc15';
-        sCtx.fillRect(px - 5, groundY - lampH - 4, 10, 5);
-        sCtx.fillStyle = 'rgba(250, 204, 21, 0.1)';
-        sCtx.beginPath();
-        sCtx.moveTo(px - 4, groundY - lampH + 2);
-        sCtx.lineTo(px + 4, groundY - lampH + 2);
-        sCtx.lineTo(px + 24 * sceneScale, groundY);
-        sCtx.lineTo(px - 24 * sceneScale, groundY);
-        sCtx.closePath();
-        sCtx.fill();
-      });
 
       if (window.Sprites && currStep?.mode === 'dialog') {
         sCtx.save();
@@ -1057,6 +1077,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let lastBg = performance.now();
     let homeBgRunning = false;
+    let homeStaticCanvas = null;
+    let homeStaticKey = '';
     const homeScreenEl = document.getElementById('home-screen');
 
     const renderHomeBg = (now) => {
@@ -1071,7 +1093,7 @@ document.addEventListener('DOMContentLoaded', () => {
       {
         const w = bgCanvas.clientWidth || window.innerWidth;
         const h = bgCanvas.clientHeight || window.innerHeight;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const tw = Math.max(1, Math.floor(w * dpr));
         const th = Math.max(1, Math.floor(h * dpr));
         if (bgCanvas.width !== tw || bgCanvas.height !== th) {
@@ -1080,31 +1102,109 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        // 1. Twilight Cyber Sky Gradient
-        const sky = bgCtx.createLinearGradient(0, 0, 0, h);
-        sky.addColorStop(0, '#070e22');
-        sky.addColorStop(0.5, '#13264a');
-        sky.addColorStop(0.85, '#23426d');
-        sky.addColorStop(1, '#365880');
-        bgCtx.fillStyle = sky;
-        bgCtx.fillRect(0, 0, w, h);
+        const baseLine = h - 42;
+        const hKey = `${tw}x${th}`;
+        if (!homeStaticCanvas || homeStaticKey !== hKey) {
+          if (!homeStaticCanvas && typeof document.createElement === 'function') {
+            homeStaticCanvas = document.createElement('canvas');
+          }
+          if (homeStaticCanvas) {
+            homeStaticCanvas.width = tw;
+            homeStaticCanvas.height = th;
+            const hc = homeStaticCanvas.getContext('2d');
+            hc.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        // 2. Twinkling Stars + Crescent Moon
-        stars.forEach((s) => {
+            const sky = hc.createLinearGradient(0, 0, 0, h);
+            sky.addColorStop(0, '#070e22');
+            sky.addColorStop(0.5, '#13264a');
+            sky.addColorStop(0.85, '#23426d');
+            sky.addColorStop(1, '#365880');
+            hc.fillStyle = sky;
+            hc.fillRect(0, 0, w, h);
+
+            hc.fillStyle = '#fef08a';
+            hc.beginPath();
+            hc.arc(w * 0.87, h * 0.17, 24, 0, Math.PI * 2);
+            hc.fill();
+            hc.fillStyle = '#0c1833';
+            hc.beginPath();
+            hc.arc(w * 0.87 + 8, h * 0.17 - 4, 20, 0, Math.PI * 2);
+            hc.fill();
+
+            hc.fillStyle = '#0a1428';
+            for (let i = 0; i < 16; i++) {
+              const fh = 70 + ((i * 53) % 95);
+              hc.fillRect((i / 16) * w, baseLine - fh, w / 15, fh);
+            }
+
+            const buildings = [
+              { x: 0.02, w: 0.09, h: 145, type: 'office' },
+              { x: 0.12, w: 0.08, h: 195, type: 'bank' },
+              { x: 0.21, w: 0.11, h: 125, type: 'factory' },
+              { x: 0.34, w: 0.08, h: 160, type: 'office' },
+              { x: 0.59, w: 0.09, h: 175, type: 'rs' },
+              { x: 0.69, w: 0.10, h: 215, type: 'bank' },
+              { x: 0.80, w: 0.09, h: 140, type: 'factory' },
+              { x: 0.90, w: 0.08, h: 180, type: 'office' }
+            ];
+            buildings.forEach((b, idx) => {
+              const bx = b.x * w;
+              const bw = b.w * w;
+              const by = baseLine - b.h;
+              hc.fillStyle = '#334155';
+              if (b.type === 'factory') {
+                hc.fillRect(bx + bw * 0.22, by - 22, 10, 22);
+                hc.fillRect(bx + bw * 0.62, by - 16, 10, 16);
+              } else {
+                hc.fillRect(bx + bw / 2 - 2, by - 22, 3, 22);
+                hc.fillStyle = idx % 2 === 0 ? '#38bdf8' : '#facc15';
+                hc.fillRect(bx + bw / 2 - 3, by - 25, 6, 4);
+              }
+              hc.fillStyle = '#0d1930';
+              hc.fillRect(bx, by, bw, b.h);
+              hc.fillStyle = '#1e355d';
+              hc.fillRect(bx, by, bw, 6);
+              for (let wy = by + 18; wy < baseLine - 18; wy += 20) {
+                for (let wx = bx + 10; wx < bx + bw - 14; wx += 18) {
+                  const lit = ((wx + wy + idx * 7) % 5) !== 0;
+                  hc.fillStyle = lit ? 'rgba(250, 204, 21, 0.58)' : 'rgba(56, 189, 248, 0.25)';
+                  hc.fillRect(wx, wy, 8, 10);
+                }
+              }
+              if (b.type === 'rs') {
+                hc.fillStyle = '#ef4444';
+                hc.fillRect(bx + bw / 2 - 3, by + 12, 6, 16);
+                hc.fillRect(bx + bw / 2 - 8, by + 17, 16, 6);
+              }
+            });
+
+            hc.fillStyle = '#070d1a';
+            hc.fillRect(0, baseLine, w, 42);
+            hc.fillStyle = '#1e293b';
+            hc.fillRect(0, baseLine, w, 5);
+            [0.09, 0.31, 0.68, 0.89].forEach((lx) => {
+              const px = w * lx;
+              hc.fillStyle = '#475569';
+              hc.fillRect(px - 1, baseLine - 28, 3, 28);
+              hc.fillStyle = '#facc15';
+              hc.fillRect(px - 3, baseLine - 31, 7, 4);
+            });
+            homeStaticKey = hKey;
+          }
+        }
+
+        if (homeStaticCanvas && homeStaticCanvas.width > 0) {
+          bgCtx.drawImage(homeStaticCanvas, 0, 0, w, h);
+        }
+
+        const isTouch = isMobileTouchDevice();
+        stars.forEach((s, idx) => {
+          if (isTouch && (idx & 1)) return;
           const alpha = 0.35 + 0.65 * Math.abs(Math.sin(now * 0.002 + s.phase));
           bgCtx.fillStyle = `rgba(224, 242, 254, ${alpha})`;
           bgCtx.fillRect(s.x * w, s.y * h, s.r, s.r);
         });
-        bgCtx.fillStyle = '#fef08a';
-        bgCtx.beginPath();
-        bgCtx.arc(w * 0.87, h * 0.17, 24, 0, Math.PI * 2);
-        bgCtx.fill();
-        bgCtx.fillStyle = '#0c1833';
-        bgCtx.beginPath();
-        bgCtx.arc(w * 0.87 + 8, h * 0.17 - 4, 20, 0, Math.PI * 2);
-        bgCtx.fill();
 
-        // 3. Drifting 2-Tone Pixel Clouds
         clouds.forEach((c) => {
           c.x += c.speed * dt;
           if (c.x > 1.15) c.x = -0.15;
@@ -1118,63 +1218,6 @@ document.addEventListener('DOMContentLoaded', () => {
           bgCtx.fillRect(cx + 6, cy + 14, c.w - 12, 4);
         });
 
-        // 4. Far City Depth Silhouette
-        const baseLine = h - 42;
-        bgCtx.fillStyle = '#0a1428';
-        for (let i = 0; i < 16; i++) {
-          const fh = 70 + ((i * 53) % 95);
-          bgCtx.fillRect((i / 16) * w, baseLine - fh, w / 15, fh);
-        }
-
-        // 5. Midground CyberCity Skyline (Rooftop Props + Glowing Windows)
-        const buildings = [
-          { x: 0.02, w: 0.09, h: 145, type: 'office' },
-          { x: 0.12, w: 0.08, h: 195, type: 'bank' },
-          { x: 0.21, w: 0.11, h: 125, type: 'factory' },
-          { x: 0.34, w: 0.08, h: 160, type: 'office' },
-          { x: 0.59, w: 0.09, h: 175, type: 'rs' },
-          { x: 0.69, w: 0.10, h: 215, type: 'bank' },
-          { x: 0.80, w: 0.09, h: 140, type: 'factory' },
-          { x: 0.90, w: 0.08, h: 180, type: 'office' }
-        ];
-
-        buildings.forEach((b, idx) => {
-          const bx = b.x * w;
-          const bw = b.w * w;
-          const by = baseLine - b.h;
-
-          // Antena / Cerobong
-          bgCtx.fillStyle = '#334155';
-          if (b.type === 'factory') {
-            bgCtx.fillRect(bx + bw * 0.22, by - 22, 10, 22);
-            bgCtx.fillRect(bx + bw * 0.62, by - 16, 10, 16);
-          } else {
-            bgCtx.fillRect(bx + bw / 2 - 2, by - 22, 3, 22);
-            bgCtx.fillStyle = idx % 2 === 0 ? '#38bdf8' : '#facc15';
-            bgCtx.fillRect(bx + bw / 2 - 3, by - 25, 6, 4);
-          }
-
-          bgCtx.fillStyle = '#0d1930';
-          bgCtx.fillRect(bx, by, bw, b.h);
-          bgCtx.fillStyle = '#1e355d';
-          bgCtx.fillRect(bx, by, bw, 6);
-
-          for (let wy = by + 18; wy < baseLine - 18; wy += 20) {
-            for (let wx = bx + 10; wx < bx + bw - 14; wx += 18) {
-              const lit = ((wx + wy + idx * 7) % 5) !== 0;
-              bgCtx.fillStyle = lit ? 'rgba(250, 204, 21, 0.58)' : 'rgba(56, 189, 248, 0.25)';
-              bgCtx.fillRect(wx, wy, 8, 10);
-            }
-          }
-
-          if (b.type === 'rs') {
-            bgCtx.fillStyle = '#ef4444';
-            bgCtx.fillRect(bx + bw / 2 - 3, by + 12, 6, 16);
-            bgCtx.fillRect(bx + bw / 2 - 8, by + 17, 16, 6);
-          }
-        });
-
-        // 6. Glowing Fiber-Optic Arcs Across Skyline
         const links = [
           [0.06, baseLine - 145, 0.16, baseLine - 195],
           [0.16, baseLine - 195, 0.26, baseLine - 125],
@@ -1196,26 +1239,12 @@ document.addEventListener('DOMContentLoaded', () => {
           bgCtx.fill();
         });
 
-        // 7. Flying Data-Bots in the Sky
         flyers.forEach((f) => {
           f.x += f.speed * dt;
           if (f.x > 1.08) f.x = -0.08;
           if (window.Sprites) {
             window.Sprites.drawDataBot(bgCtx, f.x * w, f.y * h, now);
           }
-        });
-
-        // 8. Foreground Horizon Ground + Streetlights
-        bgCtx.fillStyle = '#070d1a';
-        bgCtx.fillRect(0, baseLine, w, 42);
-        bgCtx.fillStyle = '#1e293b';
-        bgCtx.fillRect(0, baseLine, w, 5);
-        [0.09, 0.31, 0.68, 0.89].forEach((lx) => {
-          const px = w * lx;
-          bgCtx.fillStyle = '#475569';
-          bgCtx.fillRect(px - 1, baseLine - 28, 3, 28);
-          bgCtx.fillStyle = '#facc15';
-          bgCtx.fillRect(px - 3, baseLine - 31, 7, 4);
         });
       }
       requestAnimationFrame(renderHomeBg);

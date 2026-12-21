@@ -911,6 +911,12 @@ class BlueprintEngine {
 
     this.rafId = null;
     this.running = false;
+    this._bpBgCache = null;
+    this._bpBgCacheKey = '';
+    this.isTouchDevice = Boolean(
+      window.matchMedia?.('(pointer: coarse)')?.matches ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 950)
+    );
     this._bindEvents();
   }
 
@@ -2712,7 +2718,7 @@ class BlueprintEngine {
   // =========================================================================
   _render(now) {
     if (!this.canvas || !this.ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const { cw, ch, scale, ox, oy } = this._getViewportTransform();
     if (cw < 2 || ch < 2) return;
     const tw = Math.floor(cw * dpr);
@@ -2806,16 +2812,19 @@ class BlueprintEngine {
       } else {
         const mainColor = l.isBackup ? '#facc15' : (isHovered && this.tool === 'delete' ? '#f87171' : '#38bdf8');
         const mainWidth = l.isBackup ? 5 : (isHovered ? 6 : 4);
-        // Double-stroke glow ringan (pengganti shadowBlur yang berat di CPU)
-        ctx.globalAlpha = 0.24;
-        ctx.strokeStyle = mainColor;
-        ctx.lineWidth = mainWidth + 6;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
+        if (!this.isTouchDevice) {
+          // Double-stroke glow ringan di desktop (dilewati di HP agar ekstra ringan)
+          ctx.globalAlpha = 0.24;
+          ctx.strokeStyle = mainColor;
+          ctx.lineWidth = mainWidth + 6;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
 
         ctx.globalAlpha = 1;
+        ctx.strokeStyle = mainColor;
         ctx.lineWidth = mainWidth;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -2824,15 +2833,17 @@ class BlueprintEngine {
       }
       ctx.restore();
 
-      // Efek partikel pulsa cahaya mengalir pada kabel aktif (tanpa shadowBlur)
+      // Efek partikel pulsa cahaya mengalir pada kabel aktif
       if (!l.isBroken) {
         const pulseT = ((now * 0.00055) + (a.x + b.y) * 0.001) % 1;
         const px = a.x + (b.x - a.x) * pulseT;
         const py = a.y + (b.y - a.y) * pulseT;
-        ctx.fillStyle = l.isBackup ? 'rgba(250, 204, 21, 0.35)' : 'rgba(56, 189, 248, 0.35)';
-        ctx.beginPath();
-        ctx.arc(px, py, 6, 0, Math.PI * 2);
-        ctx.fill();
+        if (!this.isTouchDevice) {
+          ctx.fillStyle = l.isBackup ? 'rgba(250, 204, 21, 0.35)' : 'rgba(56, 189, 248, 0.35)';
+          ctx.beginPath();
+          ctx.arc(px, py, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = l.isBackup ? '#fef08a' : '#bae6fd';
         ctx.beginPath();
         ctx.arc(px, py, 3, 0, Math.PI * 2);
@@ -3007,13 +3018,46 @@ class BlueprintEngine {
   }
 
   _drawFloorplanBackground(ctx) {
-    // Grid arsitektur halus
+    const loketOk = this.levelId === 4 && this._hasActiveLink('loket1', 'swLoket') && this._hasActiveLink('loket2', 'swLoket');
+    const inapOk = this.levelId === 4 && this._hasActiveLink('inap1', 'inap2') && this._hasActiveLink('inap2', 'inap3');
+    const icuOk = this.levelId === 4 && this._hasActiveLink('gwIcu', 'icuCore') && this._hasActiveLink('gwIcu', 'icuBackup') && this._hasActiveLink('icuBackup', 'icuCore');
+    const cacheKey = this.levelId === 3
+      ? `3:${this.l3Phase}`
+      : this.levelId === 4
+        ? `4:${loketOk ? 1 : 0}${inapOk ? 1 : 0}${icuOk ? 1 : 0}`
+        : `${this.levelId}:${this.isTouchDevice ? 'm' : 'd'}`;
+
+    if (!this._bpBgCache || this._bpBgCacheKey !== cacheKey) {
+      if (!this._bpBgCache && typeof document.createElement === 'function') {
+        this._bpBgCache = document.createElement('canvas');
+      }
+      if (this._bpBgCache) {
+        const bgScale = this.isTouchDevice ? 1.5 : 2;
+        this._bpBgCache.width = Math.round(this.VW * bgScale);
+        this._bpBgCache.height = Math.round(this.VH * bgScale);
+        const bctx = this._bpBgCache.getContext('2d');
+        bctx.setTransform(bgScale, 0, 0, bgScale, 0, 0);
+        this._paintFloorplanStatic(bctx, loketOk, inapOk, icuOk);
+        this._bpBgCacheKey = cacheKey;
+      }
+    }
+
+    if (this._bpBgCache && this._bpBgCache.width > 0) {
+      ctx.drawImage(this._bpBgCache, 0, 0, this.VW, this.VH);
+    } else {
+      this._paintFloorplanStatic(ctx, loketOk, inapOk, icuOk);
+    }
+  }
+
+  _paintFloorplanStatic(ctx, loketOk, inapOk, icuOk) {
+    // Grid arsitektur halus (sedikit lebih renggang di mobile agar ekstra ringan)
+    const gridStep = this.isTouchDevice ? 80 : 40;
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.055)';
     ctx.lineWidth = 1;
-    for (let x = 0; x <= this.VW; x += 40) {
+    for (let x = 0; x <= this.VW; x += gridStep) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.VH); ctx.stroke();
     }
-    for (let y = 0; y <= this.VH; y += 40) {
+    for (let y = 0; y <= this.VH; y += gridStep) {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.VW, y); ctx.stroke();
     }
 
@@ -3059,10 +3103,6 @@ class BlueprintEngine {
         : 'KANTOR BANK — FASE 2: PARTIAL MESH (MAKS. 50m)';
       drawZone(110, 48, 780, 465, 'rgba(250, 204, 21, 0.28)', 'rgba(13, 25, 43, 0.4)', l3ZoneTitle, true);
     } else if (this.levelId === 4) {
-      const loketOk = this._hasActiveLink('loket1', 'swLoket') && this._hasActiveLink('loket2', 'swLoket');
-      const inapOk = this._hasActiveLink('inap1', 'inap2') && this._hasActiveLink('inap2', 'inap3');
-      const icuOk = this._hasActiveLink('gwIcu', 'icuCore') && this._hasActiveLink('gwIcu', 'icuBackup') && this._hasActiveLink('icuBackup', 'icuCore');
-
       drawZone(
         42, 58, 285, 275,
         loketOk ? '#10b981' : 'rgba(56, 189, 248, 0.45)',
