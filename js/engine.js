@@ -2712,11 +2712,14 @@ class BlueprintEngine {
   // =========================================================================
   _render(now) {
     if (!this.canvas || !this.ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const { cw, ch, scale, ox, oy } = this._getViewportTransform();
-    if (this.canvas.width !== Math.floor(cw * dpr) || this.canvas.height !== Math.floor(ch * dpr)) {
-      this.canvas.width = Math.floor(cw * dpr);
-      this.canvas.height = Math.floor(ch * dpr);
+    if (cw < 2 || ch < 2) return;
+    const tw = Math.floor(cw * dpr);
+    const th = Math.floor(ch * dpr);
+    if (this.canvas.width !== tw || this.canvas.height !== th) {
+      this.canvas.width = tw;
+      this.canvas.height = th;
     }
 
     const ctx = this.ctx;

@@ -1718,12 +1718,20 @@ kbd {
 }
 
 .story-topbar {
-  position: relative;
-  z-index: 2;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
   display: flex;
   justify-content: flex-end;
   align-items: center;
   padding: 16px 24px;
+  pointer-events: none;
+}
+
+.btn-story-skip {
+  pointer-events: auto;
 }
 
 .story-step-pill {
@@ -2565,9 +2573,13 @@ kbd {
 
 /* Khusus layar HP Landscape (tinggi layar pendek ~360px-540px) */
 @media (max-height: 540px) {
+  #rpg-canvas {
+    image-rendering: auto;
+  }
   /* 1. Home Screen proporsional */
   #home-screen {
     padding: 6px 14px;
+    overflow-y: auto;
   }
   .home-upi-logo {
     height: 18px;
@@ -2645,7 +2657,8 @@ kbd {
     border-bottom-width: 3px;
   }
   .story-cinema-box {
-    padding: 16px 28px;
+    padding: 36px 24px 16px;
+    overflow-y: auto;
   }
   .story-cinema-inner {
     gap: 14px;

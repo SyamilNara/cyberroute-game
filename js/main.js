@@ -308,10 +308,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!storyState || !sCanvas || !sCtx) return;
       const w = sCanvas.clientWidth || window.innerWidth;
       const h = sCanvas.clientHeight || window.innerHeight;
-      if (sCanvas.width !== w || sCanvas.height !== h) {
-        sCanvas.width = w;
-        sCanvas.height = h;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const targetW = Math.max(1, Math.floor(w * dpr));
+      const targetH = Math.max(1, Math.floor(h * dpr));
+      if (sCanvas.width !== targetW || sCanvas.height !== targetH) {
+        sCanvas.width = targetW;
+        sCanvas.height = targetH;
       }
+      sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const currStep = storyState.steps[storyState.index];
       const isHazard = currStep?.hazard;
@@ -331,37 +335,41 @@ document.addEventListener('DOMContentLoaded', () => {
         sCtx.fillStyle = `rgba(224, 242, 254, ${a})`;
         sCtx.fillRect(st.x * w, st.y * h, st.r, st.r);
       });
+      const moonR = h < 500 ? 18 : 26;
       sCtx.fillStyle = isHazard ? '#fda4af' : '#fef08a';
       sCtx.beginPath();
-      sCtx.arc(w * 0.85, h * 0.16, 26, 0, Math.PI * 2);
+      sCtx.arc(w * 0.85, h * 0.14, moonR, 0, Math.PI * 2);
       sCtx.fill();
       sCtx.fillStyle = isHazard ? '#220b16' : isBright ? '#0e2449' : '#09142b';
       sCtx.beginPath();
-      sCtx.arc(w * 0.85 + 9, h * 0.16 - 5, 22, 0, Math.PI * 2);
+      sCtx.arc(w * 0.85 + moonR * 0.35, h * 0.14 - moonR * 0.2, moonR * 0.85, 0, Math.PI * 2);
       sCtx.fill();
 
-      // 3. Siluet Gedung Jauh (Depth Layer) — dinaikkan agar karakter di plaza terlihat penuh di atas dialog
-      const groundY = Math.min(h - 225, Math.round(h * 0.67));
+      // 3. Siluet Gedung & Skala Proporsional (agar tidak kepotong di HP landscape)
+      const dialogReserve = h < 520 ? 116 : 220;
+      const groundY = Math.max(Math.round(h * 0.56), Math.min(h - dialogReserve, Math.round(h * 0.69)));
+      const sceneScale = Math.max(0.45, Math.min(1, (groundY - 38) / 260));
+
       sCtx.fillStyle = isHazard ? '#190a14' : '#091429';
       for (let i = 0; i < 14; i++) {
-        const fh = 75 + ((i * 47) % 105);
+        const fh = (75 + ((i * 47) % 105)) * sceneScale;
         sCtx.fillRect((i / 14) * w, groundY - fh, w / 13, fh);
       }
 
       // 4. Gedung Utama CyberCity (Kelurahan, Pabrik, Bank, RSUD)
       const towers = [
-        { x: 0.06, w: 0.14, h: 195, type: 'office', label: 'KELURAHAN' },
-        { x: 0.26, w: 0.15, h: 160, type: 'factory', label: 'PABRIK' },
-        { x: 0.56, w: 0.14, h: 225, type: 'bank', label: 'BANK' },
-        { x: 0.76, w: 0.16, h: 185, type: 'rs', label: 'RSUD' }
+        { x: 0.06, w: 0.14, h: 195 * sceneScale, type: 'office', label: 'KELURAHAN' },
+        { x: 0.26, w: 0.15, h: 160 * sceneScale, type: 'factory', label: 'PABRIK' },
+        { x: 0.56, w: 0.14, h: 225 * sceneScale, type: 'bank', label: 'BANK' },
+        { x: 0.76, w: 0.16, h: 185 * sceneScale, type: 'rs', label: 'RSUD' }
       ];
 
       // Kabel antar-gedung
       for (let i = 0; i < towers.length - 1; i++) {
         const x1 = (towers[i].x + towers[i].w / 2) * w;
-        const y1 = groundY - towers[i].h + 20;
+        const y1 = groundY - towers[i].h + 16 * sceneScale;
         const x2 = (towers[i + 1].x + towers[i + 1].w / 2) * w;
-        const y2 = groundY - towers[i + 1].h + 20;
+        const y2 = groundY - towers[i + 1].h + 16 * sceneScale;
 
         sCtx.save();
         if (isHazard && i === 1) {
@@ -390,37 +398,44 @@ document.addEventListener('DOMContentLoaded', () => {
         const bx = b.x * w;
         const bw = b.w * w;
         const by = groundY - b.h;
+        const antH = 26 * sceneScale;
 
         sCtx.fillStyle = '#475569';
         if (b.type === 'factory') {
-          sCtx.fillRect(bx + bw * 0.2, by - 26, 12, 26);
-          sCtx.fillRect(bx + bw * 0.65, by - 20, 12, 20);
+          sCtx.fillRect(bx + bw * 0.2, by - antH, 10 * sceneScale + 2, antH);
+          sCtx.fillRect(bx + bw * 0.65, by - antH * 0.78, 10 * sceneScale + 2, antH * 0.78);
         } else {
-          sCtx.fillRect(bx + bw / 2 - 2, by - 28, 4, 28);
+          sCtx.fillRect(bx + bw / 2 - 2, by - antH, 4, antH);
           sCtx.fillStyle = isHazard ? '#ef4444' : isBright ? '#10b981' : '#38bdf8';
-          sCtx.fillRect(bx + bw / 2 - 4, by - 32, 8, 5);
+          sCtx.fillRect(bx + bw / 2 - 4, by - antH - 4, 8, 5);
         }
 
         sCtx.fillStyle = '#0d1930';
         sCtx.fillRect(bx, by, bw, b.h);
         sCtx.fillStyle = '#182b4d';
-        sCtx.fillRect(bx, by, bw, 8);
+        sCtx.fillRect(bx, by, bw, Math.max(4, 8 * sceneScale));
         sCtx.strokeStyle = isHazard && idx >= 2 ? '#ef4444' : isBright ? '#34d399' : '#38bdf8';
         sCtx.lineWidth = 2;
         sCtx.strokeRect(bx, by, bw, b.h);
 
+        const signPad = Math.max(5, 10 * sceneScale);
+        const signH = Math.max(14, 20 * sceneScale);
         sCtx.fillStyle = '#091020';
-        sCtx.fillRect(bx + 10, by + 12, bw - 20, 20);
+        sCtx.fillRect(bx + signPad, by + 8 * sceneScale, Math.max(20, bw - signPad * 2), signH);
         sCtx.fillStyle = isHazard && idx >= 2 ? '#fca5a5' : '#7dd3fc';
-        sCtx.font = 'bold 11px "Chakra Petch", sans-serif';
+        sCtx.font = `bold ${Math.max(9, Math.round(11 * sceneScale))}px "Chakra Petch", sans-serif`;
         sCtx.textAlign = 'center';
-        sCtx.fillText(b.label, bx + bw / 2, by + 26);
+        sCtx.fillText(b.label, bx + bw / 2, by + 8 * sceneScale + signH * 0.72);
 
-        for (let wy = by + 40; wy < groundY - 22; wy += 22) {
-          for (let wx = bx + 14; wx < bx + bw - 18; wx += 22) {
+        const stepY = Math.max(14, Math.round(22 * sceneScale));
+        const stepX = Math.max(14, Math.round(22 * sceneScale));
+        const winW = Math.max(6, Math.round(10 * sceneScale));
+        const winH = Math.max(7, Math.round(12 * sceneScale));
+        for (let wy = by + signH + 14 * sceneScale; wy < groundY - 12 * sceneScale; wy += stepY) {
+          for (let wx = bx + Math.max(8, 14 * sceneScale); wx < bx + bw - Math.max(10, 18 * sceneScale); wx += stepX) {
             const off = isHazard && idx >= 2 && Math.sin(now * 0.01 + wx) > 0;
             sCtx.fillStyle = off ? 'rgba(239,68,68,0.6)' : isBright ? 'rgba(253,224,71,0.85)' : 'rgba(250,204,21,0.58)';
-            sCtx.fillRect(wx, wy, 10, 12);
+            sCtx.fillRect(wx, wy, winW, winH);
           }
         }
       });
@@ -429,29 +444,31 @@ document.addEventListener('DOMContentLoaded', () => {
       sCtx.fillStyle = '#070d1a';
       sCtx.fillRect(0, groundY, w, h - groundY);
       sCtx.fillStyle = '#1e293b';
-      sCtx.fillRect(0, groundY, w, 6);
+      sCtx.fillRect(0, groundY, w, 5);
 
+      const lampH = Math.round(68 * sceneScale);
       [0.24, 0.74].forEach((lx) => {
         const px = w * lx;
         sCtx.fillStyle = '#475569';
-        sCtx.fillRect(px - 2, groundY - 68, 4, 68);
+        sCtx.fillRect(px - 2, groundY - lampH, 4, lampH);
         sCtx.fillStyle = '#facc15';
-        sCtx.fillRect(px - 6, groundY - 72, 12, 6);
+        sCtx.fillRect(px - 5, groundY - lampH - 4, 10, 5);
         sCtx.fillStyle = 'rgba(250, 204, 21, 0.1)';
         sCtx.beginPath();
-        sCtx.moveTo(px - 4, groundY - 66);
-        sCtx.lineTo(px + 4, groundY - 66);
-        sCtx.lineTo(px + 28, groundY);
-        sCtx.lineTo(px - 28, groundY);
+        sCtx.moveTo(px - 4, groundY - lampH + 2);
+        sCtx.lineTo(px + 4, groundY - lampH + 2);
+        sCtx.lineTo(px + 24 * sceneScale, groundY);
+        sCtx.lineTo(px - 24 * sceneScale, groundY);
         sCtx.closePath();
         sCtx.fill();
       });
 
       if (window.Sprites && currStep?.mode === 'dialog') {
         sCtx.save();
-        const charBaseY = groundY - 22;
+        const charScale = Math.max(0.95, 1.45 * sceneScale);
+        const charBaseY = groundY - 12;
         sCtx.translate(w * 0.5, charBaseY);
-        sCtx.scale(1.45, 1.45);
+        sCtx.scale(charScale, charScale);
         window.Sprites.drawCharacter(sCtx, 'drbyte', -68, 0, 'right', 0, false, now);
         window.Sprites.drawCharacter(sCtx, 'player', 68, 0, 'left', 0, false, now);
         window.Sprites.drawDataBot(sCtx, 0, -28, now);
@@ -1054,10 +1071,14 @@ document.addEventListener('DOMContentLoaded', () => {
       {
         const w = bgCanvas.clientWidth || window.innerWidth;
         const h = bgCanvas.clientHeight || window.innerHeight;
-        if (bgCanvas.width !== w || bgCanvas.height !== h) {
-          bgCanvas.width = w;
-          bgCanvas.height = h;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const tw = Math.max(1, Math.floor(w * dpr));
+        const th = Math.max(1, Math.floor(h * dpr));
+        if (bgCanvas.width !== tw || bgCanvas.height !== th) {
+          bgCanvas.width = tw;
+          bgCanvas.height = th;
         }
+        bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
         // 1. Twilight Cyber Sky Gradient
         const sky = bgCtx.createLinearGradient(0, 0, 0, h);
