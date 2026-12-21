@@ -413,7 +413,7 @@ class RpgEngine {
       if (!ui.isLevelUnlocked(p.levelId)) {
         if (window.audioManager) window.audioManager.playError();
         ui.openDialog('Dr. Byte', 'Kepala Arsitek', 'drbyte', [
-          `Pintu ${p.name} masih terkunci! Selesaikan dulu Level ${p.levelId - 1} minimal dengan Bintang 1.`
+          `Pintu ${p.name} masih terkunci! Selesaikan dulu Misi ${p.levelId - 1} minimal dengan Bintang 1.`
         ]);
         return;
       }
@@ -627,8 +627,14 @@ class BlueprintEngine {
     this.bot = { active: false, x: 0, y: 0, path: [], segIdx: 0, t: 0, onComplete: null };
     this.l2TestedTaps = {};
     this.l2TesterProbesLeft = 4;
+    this.l2FaultIdx = 2;
+    this.l2LastFaultIdx = null;
     this.l2FaultFound = false;
     this.l2Repaired = false;
+    this.l3Phase = 1;
+    this.l3LastCutId = null;
+    this.l3Phase = 1;
+    this.l3LastCutId = null;
     this.timerLeft = 0;
     this.timerActive = false;
     this.sandboxBreakMode = false;
@@ -641,6 +647,9 @@ class BlueprintEngine {
     this.rejectedLinks = [];
     this.canvasToasts = [];
     this.botBubble = '';
+    this.mentorPopupOpen = false;
+    this.mentorOnClose = null;
+    this.lastMentor = { title: 'DR. BYTE:', text: 'Klik titik A lalu titik B (atau seret) untuk memasang kabel.', mode: 'normal', onClose: null, btnLabel: '[Spasi] Mengerti ▶' };
 
     this.rafId = null;
     this.running = false;
@@ -655,7 +664,7 @@ class BlueprintEngine {
       const pos = this._getVirtualPos(e);
       this.mousePos = pos;
 
-      if (this.simState === 'running') return;
+      if (this.simState === 'running' || this.mentorPopupOpen) return;
 
       // Misi 1: Klik langsung Switch Pusat di kanvas untuk Uji Mati (SPOF)
       if (this.levelId === 1 && this.simState === 'spof_ready') {
@@ -749,6 +758,12 @@ class BlueprintEngine {
     });
 
     this.canvas.addEventListener('mouseup', (e) => {
+      if (this.mentorPopupOpen) {
+        this.movingNode = null;
+        this.dragStartNode = null;
+        this.isDragging = false;
+        return;
+      }
       if (this.levelId === 'sandbox' && this.movingNode) {
         this.movingNode = null;
         this._updateBudgetAndDiagnosis();
@@ -781,33 +796,76 @@ class BlueprintEngine {
 
     this.canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (this.simState === 'running') return;
+      if (this.simState === 'running' || this.mentorPopupOpen) return;
       const pos = this._getVirtualPos(e);
       const link = this._findLinkAt(pos.x, pos.y);
       if (link) this._removeLink(link);
     });
 
-    // Tombol Toolbar & Aksi
-    document.getElementById('tool-wire')?.addEventListener('click', () => this.setTool('wire'));
-    document.getElementById('tool-delete')?.addEventListener('click', () => this.setTool('delete'));
-    document.getElementById('tool-tester')?.addEventListener('click', () => this.setTool('tester'));
+    // Tombol Toolbar & Aksi (terkunci otomatis saat pop-up percakapan Dr. Byte terbuka)
+    document.getElementById('tool-wire')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this.setTool('wire');
+    });
+    document.getElementById('tool-delete')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this.setTool('delete');
+    });
+    document.getElementById('tool-tester')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this.setTool('tester');
+    });
     document.getElementById('btn-bp-reset')?.addEventListener('click', () => {
       if (window.audioManager) window.audioManager.playInteract();
-      this.loadLevel(this.levelId);
+      if (this.levelId === 3 && this.l3Phase === 2) {
+        this._startLevel3Phase2();
+      } else {
+        this.loadLevel(this.levelId);
+      }
     });
-    document.getElementById('btn-bp-hint')?.addEventListener('click', () => this.showNextHint());
-    document.getElementById('btn-bp-test')?.addEventListener('click', () => this.runTransmissionTest());
-    document.getElementById('btn-spof-test')?.addEventListener('click', () => this.triggerLevel1Spof());
+    document.getElementById('btn-bp-hint')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this.showNextHint();
+    });
+    document.getElementById('btn-bp-test')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this.runTransmissionTest();
+    });
+    document.getElementById('btn-spof-test')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this.triggerLevel1Spof();
+    });
     document.getElementById('btn-spof-done')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
       document.getElementById('btn-spof-done')?.classList.add('hidden');
       this._completeLevel(1, ['first_star']);
     });
+    document.getElementById('btn-bp-dialog-next')?.addEventListener('click', () => {
+      if (window.audioManager) window.audioManager.playInteract();
+      this.closeMentorPopup();
+    });
+    document.getElementById('btn-bp-mentor-recall')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      if (window.audioManager) window.audioManager.playInteract();
+      const lm = this.lastMentor;
+      this._openMentorPopup(lm.title, lm.text, lm.mode, lm.onClose, lm.btnLabel, lm.speaker);
+    });
 
     // Tombol Mode Sandbox
-    document.getElementById('sb-add-pc')?.addEventListener('click', () => this._addSandboxNode('pc'));
-    document.getElementById('sb-add-switch')?.addEventListener('click', () => this._addSandboxNode('switch'));
-    document.getElementById('sb-add-server')?.addEventListener('click', () => this._addSandboxNode('server'));
+    document.getElementById('sb-add-pc')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this._addSandboxNode('pc');
+    });
+    document.getElementById('sb-add-switch')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this._addSandboxNode('switch');
+    });
+    document.getElementById('sb-add-server')?.addEventListener('click', () => {
+      if (this.mentorPopupOpen) return;
+      this._addSandboxNode('server');
+    });
     document.getElementById('sb-toggle-move')?.addEventListener('click', (e) => {
+      if (this.mentorPopupOpen) return;
       this.sandboxMoveMode = !this.sandboxMoveMode;
       if (this.sandboxMoveMode) {
         this.sandboxBreakMode = false;
@@ -822,6 +880,7 @@ class BlueprintEngine {
       if (this.canvas) this.canvas.style.cursor = this.sandboxMoveMode ? 'grab' : 'crosshair';
     });
     document.getElementById('sb-toggle-break')?.addEventListener('click', (e) => {
+      if (this.mentorPopupOpen) return;
       this.sandboxBreakMode = !this.sandboxBreakMode;
       if (this.sandboxBreakMode) {
         this.sandboxMoveMode = false;
@@ -901,8 +960,11 @@ class BlueprintEngine {
     this.bot.active = false;
     this.l2TestedTaps = {};
     this.l2TesterProbesLeft = 4;
+    this.l2FaultIdx = levelId === 2 ? this._pickL2FaultIdx() : 2;
     this.l2FaultFound = false;
     this.l2Repaired = false;
+    this.l3Phase = 1;
+    this.l3LastCutId = null;
     this.timerLeft = meta.timer || 0;
     this.timerActive = meta.timer > 0;
     this.sandboxBreakMode = false;
@@ -914,6 +976,7 @@ class BlueprintEngine {
     this.rejectedLinks = [];
     this.canvasToasts = [];
     this.botBubble = '';
+    this.closeMentorPopup(true);
 
     const sbMoveBtn = document.getElementById('sb-toggle-move');
     if (sbMoveBtn) {
@@ -957,7 +1020,10 @@ class BlueprintEngine {
     document.getElementById('btn-spof-test')?.classList.add('hidden');
     document.getElementById('btn-spof-done')?.classList.add('hidden');
 
-    this._setMentorMessage('DR. BYTE (PANDUAN ARSITEK):', meta.hints[0] || 'Tarik kabel antar-perangkat untuk memulai.', 'normal');
+    const initialHint = levelId === 3
+      ? 'Fase 1 (Full Mesh): Hubungkan setiap Server Bank ke semua server lainnya (10 kabel), lalu klik [🚀 JALANKAN TES]!'
+      : (meta.hints[0] || 'Tarik kabel antar-perangkat untuk memulai.');
+    this._setMentorMessage('DR. BYTE (PANDUAN ARSITEK):', initialHint, 'normal');
     this._updateBudgetAndDiagnosis();
     this._startLoop();
   }
@@ -965,6 +1031,7 @@ class BlueprintEngine {
   stop() {
     this.running = false;
     this.timerActive = false;
+    this.closeMentorPopup(true);
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = null;
   }
@@ -986,7 +1053,7 @@ class BlueprintEngine {
   }
 
   _updateTimer(dt) {
-    if (!this.timerActive || this.simState === 'won' || this.simState === 'timeout') return;
+    if (!this.timerActive || this.simState === 'won' || this.simState === 'timeout' || this.mentorPopupOpen) return;
     this.timerLeft = Math.max(0, this.timerLeft - dt);
     const timerBox = document.getElementById('bp-timer-box');
     const timerText = document.getElementById('bp-timer-text');
@@ -998,11 +1065,14 @@ class BlueprintEngine {
       this.simState = 'timeout';
       this.bot.active = false;
       if (window.audioManager) window.audioManager.playError();
-      document.getElementById('diag-delivery-status').textContent = 'WAKTU HABIS (TTL 0)';
+      document.getElementById('diag-delivery-status').textContent = 'WAKTU HABIS (ULANGI)';
       this._setMentorMessage(
-        'WAKTU DARURAT 60 DETIK HABIS!',
-        'Tenang, tidak ada hukuman! Klik [Reset] untuk mencoba merancang ulang topologi Hybrid dengan rute cadangan bawah yang lebih cepat.',
-        'error'
+        'WAKTU DARURAT 45 DETIK HABIS!',
+        'Pasien ICU belum menerima data rekam medis sebelum batas waktu 45 detik berakhir! Kamu wajib mengulang Misi 4 dari awal agar jaringan selesai tepat waktu.',
+        'error',
+        true,
+        () => this.loadLevel(this.levelId),
+        '🔄 Ulangi Misi 4 ▶'
       );
       const testBtn = document.getElementById('btn-bp-test');
       if (testBtn) testBtn.disabled = true;
@@ -1068,8 +1138,13 @@ class BlueprintEngine {
   }
 
   _addLink(nodeA, nodeB) {
-    const exists = this.links.some((l) => (l.a === nodeA.id && l.b === nodeB.id) || (l.a === nodeB.id && l.b === nodeA.id));
-    if (exists) return;
+    const existing = this.links.find((l) => (l.a === nodeA.id && l.b === nodeB.id) || (l.a === nodeB.id && l.b === nodeA.id));
+    if (existing) {
+      if (this.levelId === 2 && this.simState === 'troubleshooting' && this.l2FaultFound && existing.isBroken) {
+        this._repairBrokenLink(existing);
+      }
+      return;
+    }
 
     const errMsg = this._validateImmediateLink(nodeA, nodeB);
     if (errMsg) {
@@ -1107,6 +1182,11 @@ class BlueprintEngine {
     this._updateBudgetAndDiagnosis();
   }
 
+  _getActiveBudget() {
+    if (this.levelId === 3 && this.l3Phase === 1) return 100;
+    return window.GAME_DATA.LEVEL_META[this.levelId]?.budget || 999;
+  }
+
   _getUsedMeters() {
     return this.links.reduce((sum, l) => sum + l.meters, 0);
   }
@@ -1114,7 +1194,7 @@ class BlueprintEngine {
   _updateBudgetAndDiagnosis() {
     const meta = window.GAME_DATA.LEVEL_META[this.levelId];
     const used = this._getUsedMeters();
-    const max = meta.budget;
+    const max = this._getActiveBudget();
     const pct = Math.min(100, Math.round((used / max) * 100));
     const over = used > max;
 
@@ -1123,6 +1203,13 @@ class BlueprintEngine {
     if (bar) {
       bar.style.width = `${pct}%`;
       bar.classList.toggle('danger', over);
+    }
+
+    if (this.levelId === 3) {
+      const topoEl = document.getElementById('diag-topology-type');
+      if (topoEl) {
+        topoEl.textContent = this.l3Phase === 1 ? 'Full Mesh (Fase 1/2)' : 'Partial Mesh (Fase 2/2)';
+      }
     }
 
     const testBtn = document.getElementById('btn-bp-test');
@@ -1146,7 +1233,7 @@ class BlueprintEngine {
   }
 
   _isWiringReadyForTest() {
-    if (this._getUsedMeters() > (window.GAME_DATA.LEVEL_META[this.levelId]?.budget || 999)) return false;
+    if (this._getUsedMeters() > this._getActiveBudget()) return false;
     if (this.levelId === 1) {
       return ['c1', 'c2', 'c3', 'c4', 'c5'].every((c) => this._hasActiveLink(c, 'sw'));
     }
@@ -1156,7 +1243,11 @@ class BlueprintEngine {
       return dropsOk && backboneOk && this._hasActiveLink('termL', 't1') && this._hasActiveLink('t6', 'termR');
     }
     if (this.levelId === 3) {
-      return this.nodes.every((n) => this._findPath('n1', n.id) !== null);
+      if (this.l3Phase === 1) {
+        return this.nodes.every((n) => this.links.filter((l) => !l.isBroken && (l.a === n.id || l.b === n.id)).length >= 4);
+      }
+      return this.nodes.every((n) => this._findPath('n1', n.id) !== null)
+        && this.nodes.every((n) => this.links.filter((l) => !l.isBroken && (l.a === n.id || l.b === n.id)).length >= 2);
     }
     if (this.levelId === 4) {
       return ['loket1', 'loket2', 'swLoket', 'inap1', 'inap2', 'inap3', 'gwIcu', 'icuCore', 'icuBackup']
@@ -1178,8 +1269,12 @@ class BlueprintEngine {
       return { done, total: 13, text: `Sambungkan Jalur Bus, 6 Mesin & 2 Terminator (${done}/13)`, short: `${done}/13` };
     }
     if (this.levelId === 3) {
+      if (this.l3Phase === 1) {
+        const linkCount = this.links.filter((l) => !l.isBroken).length;
+        return { done: linkCount, total: 10, text: `Fase 1/2 (Full Mesh): Hubungkan semua 5 Server satu sama lain (${linkCount}/10 kabel)`, short: `${linkCount}/10` };
+      }
       const done = this.nodes.filter((n) => this.links.filter((l) => !l.isBroken && (l.a === n.id || l.b === n.id)).length >= 2).length;
-      return { done, total: 5, text: `Sambungkan 5 Server min. 2 kabel per server (${done}/5)`, short: `${done}/5` };
+      return { done, total: 5, text: `Fase 2/2 (Partial Mesh): Hemat ≤ 50m & min. 2 kabel/server (${done}/5)`, short: `${done}/5` };
     }
     if (this.levelId === 4) {
       const connected = ['loket1', 'loket2', 'swLoket', 'inap1', 'inap2', 'inap3', 'gwIcu', 'icuCore', 'icuBackup']
@@ -1196,7 +1291,7 @@ class BlueprintEngine {
 
     const listEl = document.getElementById('diag-checklist');
     const ready = this._isWiringReadyForTest();
-    const over = this._getUsedMeters() > (window.GAME_DATA.LEVEL_META[this.levelId]?.budget || 999);
+    const over = this._getUsedMeters() > this._getActiveBudget();
 
     if (listEl) {
       let steps = [];
@@ -1213,24 +1308,37 @@ class BlueprintEngine {
       } else if (this.levelId === 2) {
         const inTrouble = this.simState === 'troubleshooting';
         const repaired = this.l2Repaired || this.simState === 'repaired' || this.simState === 'won';
+        const k = this.l2FaultIdx || 2;
+        const step4Text = (this.l2FaultFound || repaired)
+          ? `4. Klik kabel putus T${k}–T${k + 1}, lalu Jalankan Tes lagi`
+          : '4. Klik kabel yang putus setelah ditemukan, lalu Jalankan Tes lagi';
         steps = [
           { text: `1. Sambung T1..T6, 6 Mesin, & 2 Terminator (${prog.short})`, done: ready || inTrouble || repaired },
           { text: '2. Klik [🚀 JALANKAN TES]', done: inTrouble || repaired },
           { text: `3. Pakai [🔍 Alat Tester] (Sisa cek: ${this.l2TesterProbesLeft}/4)`, done: this.l2FaultFound || repaired },
-          { text: '4. Klik kabel putus T2-T3, lalu Jalankan Tes lagi', done: this.simState === 'won' }
+          { text: step4Text, done: this.simState === 'won' }
         ];
       } else if (this.levelId === 3) {
-        const degOk = this.nodes.every((n) => this.links.filter((l) => !l.isBroken && (l.a === n.id || l.b === n.id)).length >= 2);
-        steps = [
-          { text: `1. Sambung 5 Server min. 2 kabel (${prog.short})`, done: ready && degOk },
-          { text: '2. Pastikan jalur cadangan muat <= 50m (sisakan >=15% untuk ★3)', done: ready && degOk },
-          { text: '3. Klik [🚀 JALANKAN TES] untuk uji Failover', done: this.simState === 'won' }
-        ];
+        if (this.l3Phase === 1) {
+          const fullOk = this.nodes.every((n) => this.links.filter((l) => !l.isBroken && (l.a === n.id || l.b === n.id)).length >= 4);
+          steps = [
+            { text: `1. [Fase 1] Hubungkan semua 5 Server (Full Mesh: ${prog.short})`, done: fullOk },
+            { text: '2. [Fase 1] Klik [🚀 JALANKAN TES] untuk uji ketahanan Full Mesh', done: this.simState === 'won' },
+            { text: '3. [Fase 2] Pangkas jadi Partial Mesh hemat <= 50m', done: false }
+          ];
+        } else {
+          const degOk = this.nodes.every((n) => this.links.filter((l) => !l.isBroken && (l.a === n.id || l.b === n.id)).length >= 2);
+          steps = [
+            { text: '1. [Fase 1] Uji ketangguhan Full Mesh selesai', done: true },
+            { text: `2. [Fase 2] Sambung Partial Mesh min. 2 kabel/server (${prog.short}) <= 50m`, done: ready && degOk },
+            { text: '3. [Fase 2] Klik [🚀 JALANKAN TES] untuk uji Failover hemat', done: this.simState === 'won' }
+          ];
+        }
       } else if (this.levelId === 4) {
         steps = [
           { text: '1. Rancang Star (Loket), Bus (Inap), Mesh (ICU)', done: ready },
           { text: '2. Siapkan jalur cadangan bawah lewat Rawat Inap', done: ready },
-          { text: '3. Klik [🚀 JALANKAN TES] sebelum 60s habis', done: this.simState === 'won' }
+          { text: '3. Klik [🚀 JALANKAN TES] sebelum 45s habis (sisa ≥ 8s utk ★3)', done: this.simState === 'won' }
         ];
       } else {
         steps = [
@@ -1257,6 +1365,7 @@ class BlueprintEngine {
 
     const testBtn = document.getElementById('btn-bp-test');
     const testerBtn = document.getElementById('tool-tester');
+    const wireBtn = document.getElementById('tool-wire');
     if (testBtn) {
       let label = '🚀 JALANKAN TES';
       let disabled = false;
@@ -1288,10 +1397,23 @@ class BlueprintEngine {
     if (testerBtn) {
       testerBtn.classList.toggle('pulse-cta', this.levelId === 2 && this.simState === 'troubleshooting' && !this.l2FaultFound);
     }
+    if (wireBtn) {
+      const highlightWire = this.levelId === 2 && this.simState === 'troubleshooting' && this.l2FaultFound;
+      wireBtn.classList.toggle('tool-highlight-bold', highlightWire);
+      wireBtn.classList.toggle('pulse-cta', highlightWire);
+    }
   }
 
-  _setMentorMessage(title, text, mode = 'normal') {
-    const box = document.getElementById('bp-drbyte-box');
+  _setMentorMessage(title, text, mode = 'normal', popup = false, onClose = null, btnLabel = '[Spasi] Mengerti ▶', speaker = 'drbyte') {
+    this.lastMentor = {
+      title,
+      text,
+      mode,
+      onClose: typeof onClose === 'function' ? onClose : null,
+      btnLabel,
+      speaker
+    };
+    const box = document.getElementById('btn-bp-mentor-recall');
     const tEl = document.getElementById('bp-drbyte-title');
     const pEl = document.getElementById('bp-drbyte-text');
     if (box) {
@@ -1301,25 +1423,86 @@ class BlueprintEngine {
     }
     if (tEl) tEl.textContent = title;
     if (pEl) pEl.textContent = text;
+    if (popup) {
+      this._openMentorPopup(title, text, mode, onClose, btnLabel, speaker);
+    }
+  }
+
+  _openMentorPopup(title, text, mode = 'normal', onClose = null, btnLabel = '[Spasi] Mengerti ▶', speaker = 'drbyte') {
+    const overlay = document.getElementById('bp-dialog-overlay');
+    const card = document.getElementById('bp-dialog-card');
+    const tag = document.getElementById('bp-dialog-tag');
+    const headline = document.getElementById('bp-dialog-title');
+    const body = document.getElementById('bp-dialog-text');
+    const btn = document.getElementById('btn-bp-dialog-next');
+    const avatarCanvas = document.getElementById('bp-dialog-avatar');
+
+    if (!overlay || !card) return;
+    this.dragStartNode = null;
+    this.selectedNode = null;
+    this.isDragging = false;
+    this.movingNode = null;
+
+    card.classList.remove('error', 'success');
+    if (mode === 'error') card.classList.add('error');
+    if (mode === 'success') card.classList.add('success');
+
+    if (tag) {
+      if (speaker === 'bank') {
+        tag.textContent = 'KEPALA IT BANK — EVALUASI ANGGARAN';
+      } else {
+        tag.textContent = mode === 'error' ? 'PERINGATAN JARINGAN' : mode === 'success' ? 'HASIL PEMBUKTIAN' : 'PENJELASAN DR. BYTE';
+      }
+    }
+    if (headline) headline.textContent = title;
+    if (body) body.textContent = text;
+    if (btn) btn.textContent = btnLabel;
+    if (avatarCanvas && typeof window.Sprites?.drawAvatar === 'function') {
+      window.Sprites.drawAvatar(avatarCanvas, speaker || 'drbyte');
+    }
+
+    this.mentorOnClose = typeof onClose === 'function' ? onClose : null;
+    this.mentorPopupOpen = true;
+    document.getElementById('blueprint-screen')?.classList.add('bp-popup-locked');
+    overlay.classList.remove('hidden');
+    btn?.focus();
+  }
+
+  closeMentorPopup(silent = false) {
+    const overlay = document.getElementById('bp-dialog-overlay');
+    if (overlay) overlay.classList.add('hidden');
+    this.mentorPopupOpen = false;
+    document.getElementById('blueprint-screen')?.classList.remove('bp-popup-locked');
+    const cb = this.mentorOnClose;
+    this.mentorOnClose = null;
+    if (this.lastMentor) this.lastMentor.onClose = null;
+    if (!silent && typeof cb === 'function') {
+      cb();
+    }
   }
 
   showNextHint() {
     const meta = window.GAME_DATA.LEVEL_META[this.levelId];
     if (!meta || !meta.hints.length) return;
     if (window.audioManager) window.audioManager.playInteract();
-    const text = meta.hints[this.hintIndex % meta.hints.length];
+
+    let text = meta.hints[this.hintIndex % meta.hints.length];
     this.hintIndex = Math.min(meta.hints.length, this.hintIndex + 1);
     document.getElementById('bp-hint-count').textContent = `${this.hintIndex}/${meta.hints.length}`;
-    this._setMentorMessage(`BANTUAN (${this.hintIndex}/${meta.hints.length}):`, text, 'normal');
 
     // Munculkan garis petunjuk emas di kanvas untuk kabel yang belum terpasang
+    const l3FullPairs = [
+      ['n1', 'n2'], ['n1', 'n3'], ['n1', 'n4'], ['n1', 'n5'],
+      ['n2', 'n3'], ['n2', 'n4'], ['n2', 'n5'],
+      ['n3', 'n4'], ['n3', 'n5'], ['n4', 'n5']
+    ];
     const suggestedMap = {
       1: [['c1', 'sw'], ['c2', 'sw'], ['c3', 'sw'], ['c4', 'sw'], ['c5', 'sw']],
       2: [
         ['termL', 't1'], ['t1', 't2'], ['t2', 't3'], ['t3', 't4'], ['t4', 't5'], ['t5', 't6'], ['t6', 'termR'],
         ['m1', 't1'], ['m2', 't2'], ['m3', 't3'], ['m4', 't4'], ['m5', 't5'], ['m6', 't6']
       ],
-      3: [['n1', 'n2'], ['n2', 'n3'], ['n3', 'n5'], ['n1', 'n4'], ['n4', 'n5']],
+      3: this.l3Phase === 1 ? l3FullPairs : [['n1', 'n2'], ['n2', 'n3'], ['n3', 'n5'], ['n1', 'n4'], ['n4', 'n5']],
       4: [
         ['loket1', 'swLoket'], ['loket2', 'swLoket'],
         ['swLoket', 'dataMedis'], ['dataMedis', 'icuCore'],
@@ -1327,12 +1510,17 @@ class BlueprintEngine {
         ['gwIcu', 'icuCore'], ['gwIcu', 'icuBackup'], ['icuBackup', 'icuCore']
       ]
     };
+    if (this.levelId === 3 && this.l3Phase === 1) {
+      text = 'Fase 1 (Full Mesh): Hubungkan setiap Server (Node 1 s.d. 5) langsung ke keempat server lainnya hingga total 10 kabel (setiap node ✓4/4), lalu klik [🚀 JALANKAN TES].';
+    }
     const pairs = (suggestedMap[this.levelId] || []).filter(([a, b]) => !this._hasActiveLink(a, b));
     if (pairs.length) {
       this.hintGuides = pairs.slice(0, 6).map(([a, b]) => ({
-        a, b, expiresAt: performance.now() + 5500
+        a, b, expiresAt: performance.now() + 7000
       }));
     }
+
+    this._setMentorMessage(`BANTUAN (${this.hintIndex}/${meta.hints.length}):`, text, 'normal', true);
   }
 
   // =========================================================================
@@ -1390,7 +1578,7 @@ class BlueprintEngine {
   }
 
   _launchBot(pathIds, onComplete) {
-    const points = pathIds.map((id) => this._getNode(id));
+    const points = pathIds.map((id) => (typeof id === 'string' ? this._getNode(id) : id));
     this.simState = 'running';
     this.bot = { active: true, x: points[0].x, y: points[0].y, path: points, segIdx: 0, t: 0, onComplete };
     if (window.audioManager) window.audioManager.playDataMove();
@@ -1446,13 +1634,13 @@ class BlueprintEngine {
 
     if (hasDirectPcLink) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('BUKAN TOPOLOGI STAR!', 'Ada kabel langsung antar-komputer! Topologi Star mewajibkan semua kabel mengarah ke Switch Pusat. Klik kanan kabel yang salah untuk menghapus.', 'error');
+      this._setMentorMessage('BUKAN TOPOLOGI STAR!', 'Ada kabel langsung antar-komputer! Topologi Star mewajibkan semua kabel mengarah ke Switch Pusat. Klik kanan kabel yang salah untuk menghapus.', 'error', true);
       return;
     }
 
     if (!allConnectedToSwitch) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('RANCANGAN BELUM LENGKAP:', 'Pastikan kelima komputer klien (Klien 1 s.d. 5) semuanya terhubung langsung ke Switch Pusat!', 'error');
+      this._setMentorMessage('RANCANGAN BELUM LENGKAP:', 'Pastikan kelima komputer klien (Klien 1 s.d. 5) semuanya terhubung langsung ke Switch Pusat!', 'error', true);
       return;
     }
 
@@ -1480,12 +1668,13 @@ class BlueprintEngine {
         this.botBubble = '';
         this.simState = 'spof_ready';
         document.getElementById('diag-delivery-status').textContent = 'Sukses (Fault Isolation)';
+        this._updateStepChecklist();
         this._setMentorMessage(
           'KELEBIHAN STAR TERBUKTI!',
-          'Klien 2 memang putus, tapi Klien 1, 3, 4, & 5 tetap lancar! Sekarang klik langsung [Switch Pusat] yang berkedip merah di tengah kanvas untuk Uji Mati.',
-          'success'
+          'Kabel Klien 2 memang terputus, tetapi Klien 1, 3, 4, dan 5 tetap bisa menerima data! Sekarang coba klik langsung Switch Pusat di tengah kanvas yang berkedip merah untuk melihat kelemahan Topologi Star.',
+          'success',
+          true
         );
-        this._updateStepChecklist();
       });
     });
   }
@@ -1497,25 +1686,30 @@ class BlueprintEngine {
     this.simState = 'spof_shown';
 
     document.getElementById('diag-delivery-status').textContent = 'Semua PC Mati (SPOF)!';
-    this._setMentorMessage(
-      'KELEMAHAN STAR (SPOF):',
-      'Saat Switch Pusat mati, SEMUA 5 komputer ikut mati serentak! Amati hasilnya lalu klik tombol hijau untuk menyelesaikan Misi 1.',
-      'error'
-    );
     this._updateStepChecklist();
 
     setTimeout(() => {
       if (this.levelId === 1 && this.simState === 'spof_shown') {
-        const doneBtn = document.getElementById('btn-spof-done');
-        if (doneBtn) {
-          doneBtn.textContent = '✅ Paham & Selesaikan Misi';
-          doneBtn.classList.remove('hidden');
-        }
+        this._setMentorMessage(
+          'KELEMAHAN STAR (SINGLE POINT OF FAILURE)!',
+          'Lihat akibatnya: begitu Switch Pusat mati, SEMUA 5 komputer langsung ikut mati serentak! Inilah yang disebut Single Point of Failure (SPOF) pada Topologi Star.',
+          'error',
+          true,
+          () => this._completeLevel(1, ['first_star']),
+          '✅ Paham & Selesaikan Misi 1 ▶'
+        );
       }
-    }, 800);
+    }, 950);
   }
 
-  // --- LEVEL 2: BUS & ALAT TESTER BINARY SEARCH ---
+  _pickL2FaultIdx() {
+    const pool = [1, 2, 3, 4, 5].filter((idx) => idx !== this.l2LastFaultIdx);
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    this.l2LastFaultIdx = picked;
+    return picked;
+  }
+
+  // --- LEVEL 2: BUS & ALAT TESTER BINARY SEARCH (TITIK PUTUS ACAK) ---
   _runLevel2() {
     const hasLink = (a, b) => this.links.some((l) => !l.isBroken && ((l.a === a && l.b === b) || (l.a === b && l.b === a)));
 
@@ -1528,7 +1722,7 @@ class BlueprintEngine {
     const hasInvalidBusLink = this.links.some((l) => !validBusPairs.has(`${l.a}-${l.b}`));
     if (hasInvalidBusLink) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('BUKAN TOPOLOGI BUS!', 'Ditemukan kabel pintas yang melanggar jalur Bus! Sambungkan hanya T1-T2-T3-T4-T5-T6, masing-masing Mesin ke T-Tapnya, dan 2 Terminator.', 'error');
+      this._setMentorMessage('BUKAN TOPOLOGI BUS!', 'Ditemukan kabel pintas yang melanggar jalur Bus! Sambungkan hanya T1-T2-T3-T4-T5-T6, masing-masing Mesin ke T-Tapnya, dan 2 Terminator.', 'error', true);
       return;
     }
 
@@ -1537,7 +1731,7 @@ class BlueprintEngine {
     const backboneOk = ['t1', 't2', 't3', 't4', 't5'].every((t, i) => hasLink(t, `t${i + 2}`));
     if (!dropsOk || !backboneOk) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('JALUR BUS BELUM LENGKAP:', 'Sambungkan kabel lurus berurutan T1-T2-T3-T4-T5-T6 dan hubungkan setiap Mesin (1-6) ke titik T-Tapnya!', 'error');
+      this._setMentorMessage('JALUR BUS BELUM LENGKAP:', 'Sambungkan kabel lurus berurutan T1-T2-T3-T4-T5-T6 dan hubungkan setiap Mesin (1-6) ke titik T-Tapnya!', 'error', true);
       return;
     }
 
@@ -1545,13 +1739,13 @@ class BlueprintEngine {
     if (!hasLink('termL', 't1') || !hasLink('t6', 'termR')) {
       if (window.audioManager) window.audioManager.playError();
       document.getElementById('diag-delivery-status').textContent = 'Sinyal Memantul!';
-      this._setMentorMessage('TERMINATOR BELUM TERPASANG:', 'Sinyal memantul di ujung kabel! Pasang kabel ke kedua Terminator 50Ω di ujung kiri (T1) dan kanan (T6).', 'error');
+      this._setMentorMessage('TERMINATOR BELUM TERPASANG:', 'Sinyal memantul di ujung kabel! Pasang kabel ke kedua Terminator 50Ω di ujung kiri (T1) dan kanan (T6).', 'error', true);
       return;
     }
 
     // Jika sudah diperbaiki -> Uji Sukses penuh sampai Mesin 6!
     if (this.l2Repaired) {
-      document.getElementById('diag-hop-status').textContent = 'M1 -> T1..T6 -> M6';
+      document.getElementById('diag-hop-status').textContent = 'Mesin 1 -> T1..T6 -> Mesin 6';
       document.getElementById('diag-delivery-status').textContent = 'Mengirim Paket...';
       this._launchBot(['m1', 't1', 't2', 't3', 't4', 't5', 't6', 'm6'], () => {
         document.getElementById('diag-delivery-status').textContent = '100% Sukses';
@@ -1560,24 +1754,45 @@ class BlueprintEngine {
       return;
     }
 
-    // Fase 1: Gangguan putus di segmen T2-T3
-    document.getElementById('diag-hop-status').textContent = 'M1 -> T1 -> T2 -> [PUTUS]';
-    document.getElementById('diag-delivery-status').textContent = 'Mengirim Paket...';
-    this._launchBot(['m1', 't1', 't2'], () => {
-      const seg23 = this.links.find((l) => (l.a === 't2' && l.b === 't3') || (l.a === 't3' && l.b === 't2'));
-      if (seg23) seg23.isBroken = true;
+    // Fase 1: Gangguan putus di segmen acak T(k)-T(k+1)
+    const k = this.l2FaultIdx || 2;
+    const leftTap = `t${k}`;
+    const rightTap = `t${k + 1}`;
+    const pathBeforeFault = ['m1'];
+    for (let i = 1; i <= k; i++) pathBeforeFault.push(`t${i}`);
 
-      ['t3', 't4', 't5', 't6', 'm3', 'm4', 'm5', 'm6', 'termR'].forEach((id) => {
-        const node = this._getNode(id);
-        if (node) node.online = false;
-      });
+    document.getElementById('diag-hop-status').textContent = `${pathBeforeFault.join(' -> ')} -> [PUTUS]`;
+    document.getElementById('diag-delivery-status').textContent = 'Mengirim Paket...';
+    this._launchBot(pathBeforeFault, () => {
+      const seg = this.links.find((l) => (l.a === leftTap && l.b === rightTap) || (l.a === rightTap && l.b === leftTap));
+      if (seg) seg.isBroken = true;
+
+      const nodeL = this._getNode(leftTap);
+      const nodeR = this._getNode(rightTap);
+      if (nodeL && nodeR) {
+        this._spawnSparks((nodeL.x + nodeR.x) / 2, (nodeL.y + nodeR.y) / 2, '#ef4444');
+      }
+
+      for (let i = k + 1; i <= 6; i++) {
+        const tn = this._getNode(`t${i}`);
+        const mn = this._getNode(`m${i}`);
+        if (tn) tn.online = false;
+        if (mn) mn.online = false;
+      }
+      const termR = this._getNode('termR');
+      if (termR) termR.online = false;
 
       this.simState = 'troubleshooting';
       this.setTool('tester');
       if (window.audioManager) window.audioManager.playError();
       document.getElementById('diag-delivery-status').textContent = 'PACKET DROPPED!';
-      this._setMentorMessage('KABEL BACKBONE PUTUS!', 'Data-Bot terhenti & Mesin 3–6 mati! Gunakan [Alat Tester] (maks 4x cek) dan klik titik tengah (T4 -> T2 -> T3) untuk melacak titik rusak secara Binary Search.', 'error');
       this._updateStepChecklist();
+      this._setMentorMessage(
+        'KABEL BACKBONE PUTUS!',
+        `Data-Bot terhenti dan Mesin ${k + 1}–6 ikut mati! Inilah kelemahan Topologi Bus. Gunakan [Alat Tester] (maks 4x cek) pada titik T1–T6 untuk melacak segmen yang putus dengan cepat!`,
+        'error',
+        true
+      );
     });
   }
 
@@ -1587,25 +1802,45 @@ class BlueprintEngine {
       this.l2TesterProbesLeft = Math.max(0, this.l2TesterProbesLeft - 1);
     }
 
-    const activeTaps = ['t1', 't2'];
-    const hasSignal = activeTaps.includes(node.id);
+    const k = this.l2FaultIdx || 2;
+    const tapNum = parseInt(node.id.slice(1), 10);
+    const hasSignal = tapNum <= k;
     this.l2TestedTaps[node.id] = hasSignal ? 'ON' : 'OFF';
     if (window.audioManager) window.audioManager.playTester(hasSignal);
 
-    const narrowedTo23 = this.l2TestedTaps['t2'] === 'ON' && this.l2TestedTaps['t3'] === 'OFF';
+    const narrowed = this.l2TestedTaps[`t${k}`] === 'ON' && this.l2TestedTaps[`t${k + 1}`] === 'OFF';
 
-    if (narrowedTo23) {
+    if (narrowed) {
       this.l2FaultFound = true;
-      this._setMentorMessage('TITIK KERUSAKAN DITEMUKAN (T2–T3)!', 'T2 berstatus HIJAU (ada sinyal) dan T3 berstatus MERAH (mati)! Klik langsung garis kabel putus antara T2 dan T3 untuk menggantinya.', 'success');
+      this.setTool('wire');
+      this._setMentorMessage(
+        `TITIK KERUSAKAN DITEMUKAN (T${k}–T${k + 1})!`,
+        `T${k} berstatus HIJAU (ada sinyal) dan T${k + 1} berstatus MERAH (mati)! Gunakan tombol [🔌 Pasang Kabel] untuk menyambung ulang T${k}–T${k + 1}, atau klik langsung kabel yang putus.`,
+        'success',
+        true
+      );
     } else if (this.l2TesterProbesLeft <= 0) {
       this.l2TestedTaps = {};
       this.l2TesterProbesLeft = 4;
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('KESEMPATAN CEK (4x) HABIS!', 'Gunakan metode Binary Search agar efisien: mulai cek dari tengah (T4), lalu belah dua ke kiri (T2), lalu cek T3! Silakan coba lagi.', 'error');
+      this._setMentorMessage(
+        'KESEMPATAN CEK (4x) HABIS!',
+        'Coba strategi pelacakan yang lebih hemat langkah: hindari mengecek satu per satu dari ujung, persempit area dengan membagi jalur menjadi dua hingga ketemu titik Hijau-Merah bersebelahan!',
+        'error',
+        true
+      );
     } else if (hasSignal) {
-      this._setMentorMessage(`TESTER ${node.label}: HIJAU (Sisa cek: ${this.l2TesterProbesLeft}x)`, `Sinyal masih ada di ${node.label}. Kerusakan ada di sebelah kanannya! Periksa titik di sebelah kanan.`, 'normal');
+      this._setMentorMessage(
+        `TESTER ${node.label}: HIJAU (Sisa cek: ${this.l2TesterProbesLeft}x)`,
+        `Sinyal masih ada di ${node.label}. Kerusakan berada di sebelah kanannya! Coba cek titik di sebelah kanan.`,
+        'normal'
+      );
     } else {
-      this._setMentorMessage(`TESTER ${node.label}: MERAH (Sisa cek: ${this.l2TesterProbesLeft}x)`, `Sinyal mati di ${node.label}. Kerusakan ada di sebelah kirinya! Periksa titik di sebelah kiri.`, 'error');
+      this._setMentorMessage(
+        `TESTER ${node.label}: MERAH (Sisa cek: ${this.l2TesterProbesLeft}x)`,
+        `Sinyal mati di ${node.label}. Kerusakan berada di sebelah kirinya! Coba cek titik di sebelah kiri.`,
+        'error'
+      );
     }
     this._updateStepChecklist();
   }
@@ -1615,55 +1850,131 @@ class BlueprintEngine {
     this.l2Repaired = true;
     this.simState = 'repaired';
     this.nodes.forEach((n) => { n.online = true; });
+    Object.keys(this.l2TestedTaps).forEach((id) => {
+      this.l2TestedTaps[id] = 'ON';
+    });
     this.setTool('wire');
     if (window.audioManager) window.audioManager.playSnap();
 
     document.getElementById('diag-delivery-status').textContent = 'Kabel Diperbaiki!';
-    this._setMentorMessage('SAMBUNGAN DIPERBAIKI!', 'Bagus! Seluruh mesin pabrik kembali menyala. Sekarang klik tombol [🚀 JALANKAN TES ULANG] di bawah!', 'success');
     this._updateStepChecklist();
+    this._setMentorMessage(
+      'SAMBUNGAN DIPERBAIKI!',
+      'Bagus! Seluruh mesin pabrik kembali menyala. Sekarang klik tombol hijau [🚀 JALANKAN TES ULANG] di kanan bawah untuk mengirim paket hingga Mesin 6!',
+      'success',
+      true
+    );
   }
 
-  // --- LEVEL 3: MESH & DYNAMIC FAILOVER ---
+  // --- LEVEL 3: MESH (FASE 1 FULL MESH -> PANGKAS ANGGARAN -> FASE 2 PARTIAL MESH) ---
+  _startLevel3Phase2() {
+    this.l3Phase = 2;
+    this.l3LastCutId = null;
+    this.links = [];
+    this.hintIndex = 0;
+    this.hintGuides = [];
+    this.selectedNode = null;
+    this.dragStartNode = null;
+    this.bot.active = false;
+    this.simState = 'idle';
+    this.nodes.forEach((n) => { n.online = true; });
+    this.setTool('wire');
+    if (window.audioManager) window.audioManager.playDelete();
+
+    const hintCount = document.getElementById('bp-hint-count');
+    if (hintCount) hintCount.textContent = `0/${window.GAME_DATA.LEVEL_META[3].hints.length}`;
+    document.getElementById('diag-hop-status').textContent = '-';
+    document.getElementById('diag-delivery-status').textContent = 'Fase 2: Partial Mesh';
+    this._updateBudgetAndDiagnosis();
+    this._setMentorMessage(
+      'FASE 2 — PARTIAL MESH (MAKS. 50m):',
+      'Kabel Full Mesh telah dilepas semua! Rancang Partial Mesh (minimal 2 kabel per server) dengan total <= 50m agar hemat biaya sekaligus tetap tahan putus, lalu klik [🚀 JALANKAN TES].',
+      'normal'
+    );
+  }
+
   _runLevel3() {
+    // Reset status kabel sementara jika menguji ulang
+    this.links.forEach((l) => { l.isBroken = false; l.isBackup = false; });
+
+    const reqDeg = this.l3Phase === 1 ? 4 : 2;
     const allReachable = this.nodes.every((n) => this._findPath('n1', n.id) !== null);
     if (!allReachable) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('SERVER BELUM TERHUBUNG SEMUA:', 'Pastikan seluruh 5 Server Bank (Node 1 s.d. 5) saling terhubung dalam jaringan Partial Mesh!', 'error');
+      this._setMentorMessage(
+        'SERVER BELUM TERHUBUNG SEMUA:',
+        this.l3Phase === 1
+          ? 'Pastikan semua 5 Server Bank saling terhubung langsung dalam Topologi Full Mesh (10 kabel)!'
+          : 'Pastikan seluruh 5 Server Bank (Node 1 s.d. 5) saling terhubung dalam jaringan Partial Mesh!',
+        'error',
+        true
+      );
       return;
     }
 
-    const lowDegreeNode = this.nodes.find((n) => this.links.filter((l) => !l.isBroken && (l.a === n.id || l.b === n.id)).length < 2);
+    const lowDegreeNode = this.nodes.find((n) => this.links.filter((l) => !l.isBroken && (l.a === n.id || l.b === n.id)).length < reqDeg);
     if (lowDegreeNode) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('REDUNDANSI MESH KURANG!', `${lowDegreeNode.label} baru terhubung ke 1 kabel! Pada Partial Mesh Bank, setiap server wajib punya minimal 2 kabel agar tidak ada titik rawan putus.`, 'error');
+      const degNow = this.links.filter((l) => !l.isBroken && (l.a === lowDegreeNode.id || l.b === lowDegreeNode.id)).length;
+      this._setMentorMessage(
+        this.l3Phase === 1 ? 'FULL MESH BELUM LENGKAP!' : 'REDUNDANSI MESH KURANG!',
+        this.l3Phase === 1
+          ? `${lowDegreeNode.label} baru terhubung ke ${degNow}/4 server! Pada Fase 1 (Full Mesh), setiap server wajib terhubung ke semua 4 server lainnya.`
+          : `${lowDegreeNode.label} baru terhubung ke ${degNow} kabel! Pada Partial Mesh Bank, setiap server wajib punya minimal 2 kabel agar tidak ada titik rawan putus.`,
+        'error',
+        true
+      );
       return;
     }
 
     const primaryPath = this._findPath('n1', 'n5');
     if (!primaryPath || primaryPath.length < 2) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('JALUR TIDAK DITEMUKAN:', 'Hubungkan jalur dari Node 1 menuju Node 5.', 'error');
+      this._setMentorMessage('JALUR TIDAK DITEMUKAN:', 'Hubungkan jalur dari Node 1 menuju Node 5.', 'error', true);
       return;
     }
 
+    // Pilih acak segmen di jalur utama yang putus (berbeda dari percobaan sebelumnya jika >1 segmen)
+    const segments = [];
+    for (let i = 0; i < primaryPath.length - 1; i++) {
+      const a = primaryPath[i];
+      const b = primaryPath[i + 1];
+      segments.push({ idx: i, cutA: a, cutB: b, pairKey: [a, b].sort().join('-') });
+    }
+    const pool = segments.length > 1
+      ? segments.filter((s) => s.pairKey !== this.l3LastCutId)
+      : segments;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    this.l3LastCutId = chosen.pairKey;
+    const usedMetersNow = this._getUsedMeters();
+
     document.getElementById('diag-hop-status').textContent = primaryPath.join(' -> ');
     document.getElementById('diag-delivery-status').textContent = 'Menguji Jalur Utama...';
-    this._setMentorMessage('UJI MESH (JALUR UTAMA):', `Data-Bot mencoba melewati jalur terpendek: ${primaryPath.join(' -> ')}...`);
+    this._setMentorMessage(
+      this.l3Phase === 1 ? 'UJI FULL MESH (JALUR UTAMA):' : 'UJI PARTIAL MESH (JALUR UTAMA):',
+      `Data-Bot mencoba melewati jalur terpendek: ${primaryPath.join(' -> ')}...`
+    );
 
-    // Simulasi putus pada segmen pertama jalur utama untuk menguji Dynamic Failover
-    const cutA = primaryPath[0];
-    const cutB = primaryPath[1];
-    this._launchBot([cutA, cutB], () => {
-      const brokenLink = this.links.find((l) => (l.a === cutA && l.b === cutB) || (l.a === cutB && l.b === cutA));
+    const nCutA = this._getNode(chosen.cutA);
+    const nCutB = this._getNode(chosen.cutB);
+    const approachPath = chosen.idx > 0
+      ? primaryPath.slice(0, chosen.idx + 1)
+      : [nCutA, { x: (nCutA.x + nCutB.x) * 0.45, y: (nCutA.y + nCutB.y) * 0.45 }];
+
+    this._launchBot(approachPath, () => {
+      const brokenLink = this.links.find((l) => (l.a === chosen.cutA && l.b === chosen.cutB) || (l.a === chosen.cutB && l.b === chosen.cutA));
       if (brokenLink) brokenLink.isBroken = true;
 
+      if (nCutA && nCutB) this._spawnSparks((nCutA.x + nCutB.x) / 2, (nCutA.y + nCutB.y) / 2, '#ef4444');
+
       if (window.audioManager) window.audioManager.playError();
-      const backupPath = this._findPath('n1', 'n5');
+      const rerouteStart = chosen.idx > 0 ? chosen.cutA : 'n1';
+      const backupPath = this._findPath(rerouteStart, 'n5');
 
       if (!backupPath) {
         this.simState = 'idle';
         document.getElementById('diag-delivery-status').textContent = 'PACKET DROPPED!';
-        this._setMentorMessage('TIDAK ADA JALUR CADANGAN!', `Jalur utama (${cutA} -> ${cutB}) putus dan tidak ada rute alternatif! Tambahkan kabel cadangan (misal lewat Node 4) lalu uji lagi.`, 'error');
+        this._setMentorMessage('TIDAK ADA JALUR CADANGAN!', `Jalur (${chosen.cutA.toUpperCase()} -> ${chosen.cutB.toUpperCase()}) putus dan tidak ada rute alternatif! Tambahkan kabel cadangan lalu uji lagi.`, 'error', true);
         return;
       }
 
@@ -1677,16 +1988,39 @@ class BlueprintEngine {
 
       document.getElementById('diag-hop-status').textContent = `FAILOVER: ${backupPath.join(' -> ')}`;
       document.getElementById('diag-delivery-status').textContent = 'Dynamic Failover Aktif!';
-      this._setMentorMessage('DYNAMIC FAILOVER BERHASIL!', `Jalur utama putus! Router otomatis mengalihkan Data-Bot ke jalur cadangan: ${backupPath.join(' -> ')}!`, 'success');
+      this._setMentorMessage(
+        'DYNAMIC FAILOVER AKTIF!',
+        `Segmen ${chosen.cutA.toUpperCase()} -> ${chosen.cutB.toUpperCase()} putus! Router mengalihkan Data-Bot ke rute emas...`
+      );
 
       this._launchBot(backupPath, () => {
         document.getElementById('diag-delivery-status').textContent = 'ZERO PACKET DROP!';
-        this._completeLevel(3, ['zero_drop']);
+        if (this.l3Phase === 1) {
+          this.simState = 'idle';
+          this._setMentorMessage(
+            'FULL MESH KUAT, TAPI BIAYA KABEL MEMBENGKAK!',
+            `Data-Bot memang lolos lewat jalur cadangan! Namun lihat total kabel Full Mesh ini: ${usedMetersNow} meter (10 kabel) hanya untuk 5 server! Manajemen Bank menolak biaya sebesar itu dan memangkas anggaran menjadi maksimal 50 meter. Lepas semua kabel dan rancang Partial Mesh yang hemat sekaligus tetap tahan putus!`,
+            'error',
+            true,
+            () => this._startLevel3Phase2(),
+            '🧹 Lepas Kabel & Lanjut Fase 2 ▶',
+            'bank'
+          );
+        } else {
+          this._setMentorMessage(
+            'PARTIAL MESH & FAILOVER BERHASIL!',
+            `Segmen ${chosen.cutA.toUpperCase()} -> ${chosen.cutB.toUpperCase()} terputus, tetapi Partial Mesh hemat biaya (${usedMetersNow}m / 50m) tetap sukses mengalihkan Data-Bot lewat rute cadangan (${backupPath.join(' -> ')}) tanpa data hilang (Zero Packet Drop)!`,
+            'success',
+            true,
+            () => this._completeLevel(3, ['zero_drop']),
+            '✅ Selesaikan Misi 3 ▶'
+          );
+        }
       });
     });
   }
 
-  // --- LEVEL 4: HYBRID RUMAH SAKIT (60 DETIK & DUAL HAZARD) ---
+  // --- LEVEL 4: HYBRID RUMAH SAKIT (45 DETIK & DUAL HAZARD) ---
   _runLevel4() {
     const loketStarOk = this._hasActiveLink('loket1', 'swLoket') && this._hasActiveLink('loket2', 'swLoket');
     const loketBypass = this.links.some((l) => !l.isBroken && (
@@ -1698,17 +2032,17 @@ class BlueprintEngine {
 
     if (!loketStarOk || loketBypass) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('SEKTOR LOKET WAJIB STAR!', 'Hubungkan Loket 1 dan Loket 2 ke Switch Loket terlebih dahulu (jangan langsung tembak ke gedung lain)!', 'error');
+      this._setMentorMessage('SEKTOR LOKET WAJIB STAR!', 'Hubungkan Loket 1 dan Loket 2 ke Switch Loket terlebih dahulu (jangan langsung tembak ke gedung lain)!', 'error', true);
       return;
     }
     if (!inapBusOk) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('SEKTOR RAWAT INAP WAJIB BUS!', 'Sambungkan Rawat Inap 1 -> Rawat Inap 2 -> Rawat Inap 3 secara berantai lurus.', 'error');
+      this._setMentorMessage('SEKTOR RAWAT INAP WAJIB BUS!', 'Sambungkan Rawat Inap 1 -> Rawat Inap 2 -> Rawat Inap 3 secara berantai lurus.', 'error', true);
       return;
     }
     if (!icuMeshOk) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('SEKTOR ICU WAJIB MESH!', 'Hubungkan segitiga redundansi antara Gateway ICU, Server ICU, dan Backup ICU!', 'error');
+      this._setMentorMessage('SEKTOR ICU WAJIB MESH!', 'Hubungkan segitiga redundansi antara Gateway ICU, Server ICU, dan Backup ICU!', 'error', true);
       return;
     }
 
@@ -1717,7 +2051,7 @@ class BlueprintEngine {
 
     if (!requiredConnected) {
       if (window.audioManager) window.audioManager.playError();
-      this._setMentorMessage('SEKTOR RS BELUM TERHUBUNG:', 'Pastikan seluruh 3 sektor (Loket Star, Rawat Inap Bus, dan Server ICU Mesh) saling terhubung!', 'error');
+      this._setMentorMessage('SEKTOR RS BELUM TERHUBUNG:', 'Pastikan seluruh 3 sektor (Loket Star, Rawat Inap Bus, dan Server ICU Mesh) saling terhubung!', 'error', true);
       return;
     }
 
@@ -1741,7 +2075,7 @@ class BlueprintEngine {
       if (!detourPath) {
         this.simState = 'idle';
         document.getElementById('diag-delivery-status').textContent = 'JALUR UTARA LUMPUH!';
-        this._setMentorMessage('GANGGUAN GANDA MEMUTUS JALUR ATAS!', 'Server Data Medis padam & jalur atas putus! Hubungkan jalur cadangan bawah lewat Sektor Rawat Inap -> Gateway ICU sebelum waktu habis!', 'error');
+        this._setMentorMessage('GANGGUAN GANDA MEMUTUS JALUR ATAS!', 'Server Data Medis padam & jalur atas putus! Hubungkan jalur cadangan bawah lewat Sektor Rawat Inap -> Gateway ICU sebelum waktu habis!', 'error', true);
         return;
       }
 
@@ -1754,12 +2088,19 @@ class BlueprintEngine {
 
       document.getElementById('diag-hop-status').textContent = `DETOUR: ${detourPath.join(' -> ')}`;
       document.getElementById('diag-delivery-status').textContent = 'Detour Emas Menuju ICU!';
-      this._setMentorMessage('GOLDEN DETOUR AKTIF!', 'Jalur atas lumpuh oleh gangguan ganda! Data-Bot otomatis melesat melewati rute cadangan bawah menuju Server ICU!', 'success');
+      this._setMentorMessage('GOLDEN DETOUR AKTIF!', 'Jalur atas lumpuh oleh gangguan ganda! Data-Bot otomatis melesat melewati rute cadangan bawah menuju Server ICU...');
 
       this._launchBot(detourPath, () => {
         this.timerActive = false;
         document.getElementById('diag-delivery-status').textContent = 'PASIEN SELAMAT!';
-        this._completeLevel(4, ['emergency_hero', 'master_architect']);
+        this._setMentorMessage(
+          'PASIEN SELAMAT! (TOPOLOGI HYBRID BERHASIL)',
+          'Meskipun Server Data Medis di jalur atas lumpuh total oleh gangguan ganda, data rekam medis tetap meluncur mulus melalui jalur cadangan bawah menuju Server ICU sebelum waktu habis!',
+          'success',
+          true,
+          () => this._completeLevel(4, ['emergency_hero', 'master_architect']),
+          '✅ Selesaikan Misi 4 ▶'
+        );
       });
     });
   }
@@ -1791,7 +2132,7 @@ class BlueprintEngine {
     if (!path) {
       if (window.audioManager) window.audioManager.playError();
       document.getElementById('diag-delivery-status').textContent = 'Tidak Terhubung';
-      this._setMentorMessage('SANDBOX (JALUR PUTUS):', `Tidak ada jalur aktif dari ${start.label} ke ${end.label}. Sambungkan kabel atau perbaiki kabel yang terputus!`, 'error');
+      this._setMentorMessage('SANDBOX (JALUR PUTUS):', `Tidak ada jalur aktif dari ${start.label} ke ${end.label}. Sambungkan kabel atau perbaiki kabel yang terputus!`, 'error', true);
       return;
     }
 
@@ -1801,7 +2142,7 @@ class BlueprintEngine {
       this.simState = 'idle';
       if (window.audioManager) window.audioManager.playVictory();
       document.getElementById('diag-delivery-status').textContent = 'Paket Tiba!';
-      this._setMentorMessage('SANDBOX (TRANSMISI SUKSES):', `Data-Bot berhasil meluncur dari ${start.label} ke ${end.label} melewati ${path.length - 1} hop!`, 'success');
+      this._setMentorMessage('SANDBOX (TRANSMISI SUKSES):', `Data-Bot berhasil meluncur dari ${start.label} ke ${end.label} melewati ${path.length - 1} hop!`, 'success', true);
     });
   }
 
@@ -1812,15 +2153,16 @@ class BlueprintEngine {
     const used = this._getUsedMeters();
     const remainRatio = (meta.budget - used) / meta.budget;
 
-    // Kalkulasi Bintang 1-3 sesuai GDD:
-    // Bintang 1: Paket tiba di tujuan
+    // Kalkulasi Bintang 1-3:
+    // Bintang 1: Paket tiba di tujuan sebelum waktu habis
     // Bintang 2: Sisa anggaran >= 15%
-    // Bintang 3: Tahan gangguan Zero Packet Loss
+    // Bintang 3: Tahan gangguan Zero Packet Loss (Misi 1-3) / Tanggap Darurat Cepat sisa waktu >= 8s (Misi 4)
     let stars = 1;
     const budgetOk = remainRatio >= 0.15;
-    const resilientOk = true; // Level 1..4 mengharuskan melewati uji isolasi/perbaikan/failover untuk tiba di titik ini
+    const isLevel4 = levelId === 4;
+    const thirdStarOk = isLevel4 ? this.timerLeft >= 8 : true;
     if (budgetOk) stars++;
-    if (resilientOk) stars++;
+    if (thirdStarOk) stars++;
 
     const badges = [...extraBadges];
     if (budgetOk) badges.push('budget_saver');
@@ -1832,7 +2174,11 @@ class BlueprintEngine {
     document.getElementById('vic-title').textContent = `${meta.title}: TUNTAS!`;
     document.getElementById('vic-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
     document.getElementById('vic-rank').textContent = `Pangkat Saat Ini: ${window.uiManager.getRankName()}`;
-    document.getElementById('vic-score').textContent = `Penggunaan Kabel: ${used}m / ${meta.budget}m (${Math.max(0, Math.round(remainRatio * 100))}% sisa) • Zero Packet Drop`;
+    const remainPct = Math.max(0, Math.round(remainRatio * 100));
+    const scoreExtra = isLevel4
+      ? ` • Sisa Waktu: ${this.timerLeft.toFixed(1)}s / ${meta.timer}s${thirdStarOk ? ' (Tanggap Cepat ★3)' : ' (Sisa ≥8s utk ★3)'}`
+      : ' • Zero Packet Drop';
+    document.getElementById('vic-score').textContent = `Penggunaan Kabel: ${used}m / ${meta.budget}m (${remainPct}% sisa)${scoreExtra}`;
 
     const lkpdEl = document.getElementById('vic-lkpd-questions');
     if (lkpdEl) {
@@ -1843,7 +2189,9 @@ class BlueprintEngine {
     if (badgesEl) {
       badgesEl.innerHTML = badges.map((bid) => {
         const b = window.GAME_DATA.BADGES.find((x) => x.id === bid);
-        return b ? `<span class="badge-chip">${b.icon} ${b.name}</span>` : '';
+        if (!b) return '';
+        const emblem = window.uiManager?.getBadgeEmblemSvg ? window.uiManager.getBadgeEmblemSvg(b.id, false, 22) : b.icon;
+        return `<span class="badge-chip">${emblem}<span>${b.name}</span></span>`;
       }).join('');
     }
 
@@ -1982,30 +2330,16 @@ class BlueprintEngine {
         ctx.fill();
       }
 
-      // Label Meteran Kabel di tengah segmen
+      // Label Meteran / Status Putus di tengah segmen (selalu muat di celah antar-node)
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
-      if (l.isBroken && this.l2FaultFound) {
-        const bw = 196;
-        ctx.fillStyle = 'rgba(120, 53, 15, 0.95)';
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(mx - bw / 2, my - 13, bw, 24, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 11px "Segoe UI", Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('🔧 Klik kabel ini untuk perbaiki!', mx, my + 3);
-      } else {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-        ctx.fillRect(mx - 18, my - 10, 36, 18);
-        ctx.fillStyle = l.isBroken ? '#f87171' : '#7dd3fc';
-        ctx.font = 'bold 10px "Segoe UI", Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(l.isBroken ? 'PUTUS' : `${l.meters}m`, mx, my + 3);
-      }
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      const badgeW = l.isBroken ? 52 : 36;
+      ctx.fillRect(mx - badgeW / 2, my - 10, badgeW, 18);
+      ctx.fillStyle = l.isBroken ? '#f87171' : '#7dd3fc';
+      ctx.font = 'bold 10px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(l.isBroken ? 'PUTUS' : `${l.meters}m`, mx, my + 3);
     }
 
     // 3. Kabel Rubberband saat sedang ditarik
@@ -2054,9 +2388,10 @@ class BlueprintEngine {
 
     // 5b. Banner Binary Search Tester di atas kanvas Misi 2
     if (this.levelId === 2 && this.simState === 'troubleshooting') {
+      const k = this.l2FaultIdx || 2;
       const msg = this.l2FaultFound
-        ? 'Titik Putus T2–T3 Ditemukan! Klik kabel putus di bawah untuk perbaiki!'
-        : `Sisa Cek Tester: ${this.l2TesterProbesLeft}x • Mulai cek dari tengah (T4)`;
+        ? `Titik Putus T${k}–T${k + 1} Ditemukan! Sambung ulang dengan Pasang Kabel!`
+        : `Sisa Cek Tester: ${this.l2TesterProbesLeft}x • Klik T1–T6 untuk melacak titik putus`;
       ctx.save();
       ctx.font = 'bold 12px "Segoe UI", Arial, sans-serif';
       const mw = Math.max(320, ctx.measureText(msg).width + 28);
@@ -2071,6 +2406,45 @@ class BlueprintEngine {
       ctx.textAlign = 'center';
       ctx.fillText(msg, this.VW / 2, 60);
       ctx.restore();
+    }
+
+    // 5c. Label Petunjuk Perbaikan Kabel Putus Misi 2 (digambar SETELAH node agar tidak pernah tertimpa)
+    if (this.levelId === 2 && this.simState === 'troubleshooting' && this.l2FaultFound) {
+      const brokenLink = this.links.find((l) => l.isBroken);
+      const a = brokenLink ? this._getNode(brokenLink.a) : null;
+      const b = brokenLink ? this._getNode(brokenLink.b) : null;
+      if (a && b) {
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const label = '🔧 Klik kabel putus ini untuk perbaiki!';
+        ctx.save();
+        ctx.font = 'bold 12px "Segoe UI", Arial, sans-serif';
+        const bw = Math.max(220, ctx.measureText(label).width + 26);
+        const cx = Math.max(bw / 2 + 12, Math.min(this.VW - bw / 2 - 12, mx));
+        const cy = my + 48;
+
+        // Panah penunjuk ke atas menuju kabel yang putus
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(mx, my + 14);
+        ctx.lineTo(mx - 7, cy - 13);
+        ctx.lineTo(mx + 7, cy - 13);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(120, 53, 15, 0.96)';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx - bw / 2, cy - 14, bw, 28, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, cx, cy + 4);
+        ctx.restore();
+      }
     }
 
     // 6. Kabel Ditolak (Pantul Merah), Percikan Koneksi, & Floating Canvas Toast
@@ -2171,7 +2545,10 @@ class BlueprintEngine {
       ctx.stroke();
       ctx.restore();
     } else if (this.levelId === 3) {
-      drawZone(110, 48, 780, 465, 'rgba(250, 204, 21, 0.28)', 'rgba(13, 25, 43, 0.4)', 'KANTOR BANK — PARTIAL MESH', true);
+      const l3ZoneTitle = this.l3Phase === 1
+        ? 'KANTOR BANK — FASE 1: FULL MESH (10 KABEL)'
+        : 'KANTOR BANK — FASE 2: PARTIAL MESH (MAKS. 50m)';
+      drawZone(110, 48, 780, 465, 'rgba(250, 204, 21, 0.28)', 'rgba(13, 25, 43, 0.4)', l3ZoneTitle, true);
     } else if (this.levelId === 4) {
       const loketOk = this._hasActiveLink('loket1', 'swLoket') && this._hasActiveLink('loket2', 'swLoket');
       const inapOk = this._hasActiveLink('inap1', 'inap2') && this._hasActiveLink('inap2', 'inap3');
@@ -2401,8 +2778,9 @@ class BlueprintEngine {
 
     // Misi 3: Penghitung kabel ringkas di pojok kanan atas node
     if (this.levelId === 3) {
+      const reqDeg = this.l3Phase === 1 ? 4 : 2;
       const deg = this.links.filter((l) => !l.isBroken && (l.a === n.id || l.b === n.id)).length;
-      const ok = deg >= 2;
+      const ok = deg >= reqDeg;
       ctx.fillStyle = ok ? '#059669' : '#b45309';
       ctx.strokeStyle = ok ? '#34d399' : '#fbbf24';
       ctx.lineWidth = 1.5;
@@ -2412,7 +2790,7 @@ class BlueprintEngine {
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 9.5px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(ok ? `✓${deg}/2` : `${deg}/2`, w / 2 - 6, -h / 2 + 1);
+      ctx.fillText(ok ? `✓${deg}/${reqDeg}` : `${deg}/${reqDeg}`, w / 2 - 6, -h / 2 + 1);
     }
 
     ctx.restore();

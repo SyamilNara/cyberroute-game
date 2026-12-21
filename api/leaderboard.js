@@ -12,15 +12,27 @@ function getRedisConfig() {
   return null;
 }
 
-async function redisGet(cfg) {
-  const res = await fetch(`${cfg.url}/get/${encodeURIComponent(LB_KEY)}`, {
-    headers: { Authorization: `Bearer ${cfg.token}` }
+async function redisCommand(cfg, args) {
+  const res = await fetch(cfg.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(args)
   });
-  if (!res.ok) throw new Error(`Redis GET ${res.status}`);
+  if (!res.ok) throw new Error(`Redis HTTP ${res.status}`);
   const data = await res.json();
-  if (!data || !data.result) return [];
+  if (data && data.error) throw new Error(data.error);
+  return data ? data.result : null;
+}
+
+async function redisGet(cfg) {
+  let result = await redisCommand(cfg, ['GET', LB_KEY]);
+  if (!result) return [];
   try {
-    const parsed = JSON.parse(data.result);
+    let parsed = typeof result === 'string' ? JSON.parse(result) : result;
+    if (typeof parsed === 'string') parsed = JSON.parse(parsed);
     return Array.isArray(parsed) ? parsed : [];
   } catch (_) {
     return [];
@@ -28,15 +40,7 @@ async function redisGet(cfg) {
 }
 
 async function redisSet(cfg, list) {
-  const res = await fetch(`${cfg.url}/set/${encodeURIComponent(LB_KEY)}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${cfg.token}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(JSON.stringify(list))
-  });
-  if (!res.ok) throw new Error(`Redis SET ${res.status}`);
+  await redisCommand(cfg, ['SET', LB_KEY, JSON.stringify(list)]);
 }
 
 function getMemoryList() {
@@ -75,7 +79,7 @@ function mergeUpsert(list, entry) {
   return next.slice(0, 30);
 }
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const cfg = getRedisConfig();
 
@@ -83,8 +87,13 @@ export default async function handler(req, res) {
     try {
       const entries = cfg ? await redisGet(cfg) : getMemoryList();
       return res.status(200).json({ ok: true, mode: cfg ? 'cloud' : 'memory', entries });
-    } catch (_) {
-      return res.status(200).json({ ok: true, mode: 'memory', entries: getMemoryList() });
+    } catch (err) {
+      return res.status(200).json({
+        ok: true,
+        mode: 'memory',
+        warning: err && err.message ? err.message : 'Redis error',
+        entries: getMemoryList()
+      });
     }
   }
 
@@ -112,12 +121,17 @@ export default async function handler(req, res) {
         globalThis.__CYBERROUTE_LB__ = updated;
       }
       return res.status(200).json({ ok: true, mode: cfg ? 'cloud' : 'memory', entries: updated });
-    } catch (_) {
+    } catch (err) {
       const updated = mergeUpsert(getMemoryList(), entry);
       globalThis.__CYBERROUTE_LB__ = updated;
-      return res.status(200).json({ ok: true, mode: 'memory', entries: updated });
+      return res.status(200).json({
+        ok: true,
+        mode: 'memory',
+        warning: err && err.message ? err.message : 'Redis error',
+        entries: updated
+      });
     }
   }
 
   return res.status(405).json({ ok: false, error: 'Method not allowed' });
-}
+};

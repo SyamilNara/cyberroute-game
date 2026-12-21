@@ -475,13 +475,21 @@ html, body {
 }
 
 .btn-cyber-danger {
-  padding: 8px 14px;
-  border: 1px solid rgba(239, 68, 68, 0.5);
-  border-radius: 8px;
-  background: rgba(239, 68, 68, 0.15);
-  color: #fca5a5;
-  font-weight: 700;
+  padding: 10px 18px;
+  border: 2px solid #f87171;
+  border-bottom: 4px solid #991b1b;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%);
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 800;
   cursor: pointer;
+  transition: 0.12s;
+}
+
+.btn-cyber-danger:hover {
+  filter: brightness(1.1);
 }
 
 .btn-sm {
@@ -1271,9 +1279,9 @@ kbd {
   color: #f87171;
 }
 
-/* Bottom Bar */
+/* Bottom Bar & Dr. Byte Conversation Popup */
 .bp-bottombar {
-  min-height: 82px;
+  min-height: 74px;
   padding: 10px 18px;
   background: var(--bg-panel);
   border-top: 1px solid var(--border-subtle);
@@ -1284,30 +1292,42 @@ kbd {
   flex-shrink: 0;
 }
 
-.bp-mentor-box {
+.bp-mentor-recall {
   flex: 1;
+  min-width: 0;
+  max-width: 480px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
+  gap: 10px;
+  padding: 8px 12px;
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.92);
   border: 1.5px solid var(--border-subtle);
+  color: inherit;
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
 }
 
-.bp-mentor-box.error {
+.bp-mentor-recall:hover {
+  border-color: var(--cyan);
+  background: rgba(30, 41, 59, 0.95);
+}
+
+.bp-mentor-recall.error {
   border-color: var(--red);
-  background: rgba(127, 29, 29, 0.25);
+  background: rgba(127, 29, 29, 0.28);
 }
 
-.bp-mentor-box.success {
+.bp-mentor-recall.success {
   border-color: var(--emerald);
-  background: rgba(6, 78, 59, 0.25);
+  background: rgba(6, 78, 59, 0.28);
 }
 
 .mentor-dot-face {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
   border-radius: 50%;
   background: #0f172a;
@@ -1315,27 +1335,119 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .mentor-dot-face span {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--cyan);
+}
+
+.mentor-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .mentor-text strong {
   display: block;
   font-size: 11px;
   color: var(--cyan);
-  margin-bottom: 2px;
+  margin-bottom: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mentor-text p {
   font-size: 12px;
-  color: #e2e8f0;
-  line-height: 1.35;
+  color: #cbd5e1;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recall-pill {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.bp-dialog-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 7, 16, 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 20px;
+  z-index: 25;
+}
+
+.bp-dialog-card {
+  width: min(760px, 100%);
+  background: #111b2e;
+  border: 4px solid var(--cyan);
+  border-radius: 8px;
+  padding: 16px 20px;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  box-shadow:
+    inset 0 0 0 3px #1e293b,
+    6px 6px 0 #04070f,
+    0 18px 40px rgba(0, 0, 0, 0.72);
+  animation: popModal 0.16s ease-out;
+}
+
+.bp-dialog-card.success {
+  border-color: var(--emerald);
+}
+
+.bp-dialog-card.error {
+  border-color: var(--red);
+}
+
+.bp-dialog-headline {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--gold);
+  margin: 2px 0 4px;
+}
+
+.bp-dialog-card.success .bp-dialog-headline {
+  color: #34d399;
+}
+
+.bp-dialog-card.error .bp-dialog-headline {
+  color: #f87171;
+}
+
+#bp-dialog-text {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.48;
+  color: #f8fafc;
+  margin-bottom: 8px;
+}
+
+#blueprint-screen.bp-popup-locked .bp-bottombar,
+#blueprint-screen.bp-popup-locked .sandbox-palette,
+#blueprint-screen.bp-popup-locked .btn-spof-alert,
+#blueprint-screen.bp-popup-locked #btn-bp-info {
+  pointer-events: none;
+  opacity: 0.42;
+  filter: grayscale(0.25);
 }
 
 .bp-actions-dock {
@@ -1362,6 +1474,18 @@ kbd {
   border-color: var(--cyan);
   background: rgba(56, 189, 248, 0.2);
   box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+}
+
+.btn-tool.tool-highlight-bold {
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 0.3px;
+  color: #fef08a;
+  border-width: 2px;
+  border-color: #facc15;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.32), rgba(56, 189, 248, 0.28));
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.55);
+  transform: translateY(-1px);
 }
 
 .btn-tool.hint {
@@ -1659,31 +1783,98 @@ kbd {
 
 .badge-toast {
   position: fixed;
-  top: 18px;
-  right: 18px;
-  z-index: 300;
+  bottom: 22px;
+  right: 22px;
+  z-index: 360;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.96);
-  border: 2px solid var(--gold);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 16px rgba(250, 204, 21, 0.3);
-  color: #fef9c3;
-  font-size: 12px;
-  animation: popModal 0.2s ease-out;
+  gap: 14px;
+  min-width: 300px;
+  max-width: 380px;
+  padding: 12px 16px 12px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(9, 14, 28, 0.98));
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-right: 4px solid var(--gold);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.78), 0 0 22px rgba(250, 204, 21, 0.2);
+  color: #f8fafc;
+  animation: robloxBadgeIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+.badge-toast.closing {
+  animation: robloxBadgeOut 0.26s ease-in forwards;
+}
+
+.roblox-badge-emblem {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 35% 30%, rgba(250, 204, 21, 0.22), rgba(15, 23, 42, 0.95));
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 14px rgba(250, 204, 21, 0.25);
+  animation: robloxEmblemPop 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.roblox-badge-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.roblox-badge-eyebrow {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  letter-spacing: 0.9px;
+  color: var(--cyan);
+  text-transform: uppercase;
 }
 
 .badge-toast strong {
   display: block;
-  color: var(--gold);
-  font-size: 12px;
+  color: #fef08a;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.25;
 }
 
-.badge-toast span {
-  font-size: 11px;
+.badge-toast p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
   color: #cbd5e1;
+}
+
+@keyframes robloxBadgeIn {
+  0% {
+    opacity: 0;
+    transform: translateX(28px) translateY(14px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) scale(1);
+  }
+}
+
+@keyframes robloxBadgeOut {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(24px) scale(0.95);
+  }
+}
+
+@keyframes robloxEmblemPop {
+  0% { transform: scale(0.55) rotate(-14deg); }
+  70% { transform: scale(1.08) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
 }
 
 .loading-bar-frame {
@@ -1983,20 +2174,39 @@ kbd {
 
 .badge-card {
   padding: 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid var(--border-subtle);
-  background: rgba(15, 23, 42, 0.8);
+  background: rgba(15, 23, 42, 0.86);
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
 }
 
-.badge-card.locked {
-  opacity: 0.45;
+.badge-card.unlocked {
+  border-color: rgba(250, 204, 21, 0.42);
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(23, 37, 84, 0.65));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
-.badge-icon {
-  font-size: 24px;
+.badge-card.locked {
+  opacity: 0.48;
+}
+
+.badge-icon-wrap {
+  width: 50px;
+  height: 50px;
+  flex: 0 0 50px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(6, 11, 22, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.badge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .badge-card strong {

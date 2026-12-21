@@ -40,7 +40,7 @@ window.GAME_DATA = {
       id: 'emergency_hero',
       icon: '⚡',
       name: 'Lencana Tanggap Darurat',
-      desc: 'Menyelamatkan jaringan Rumah Sakit Terpadu sebelum batas waktu 60 detik habis.'
+      desc: 'Menyelamatkan jaringan Rumah Sakit Terpadu sebelum batas waktu 45 detik habis.'
     },
     {
       id: 'master_architect',
@@ -92,8 +92,8 @@ window.GAME_DATA = {
       warning: 'Jika kabel utama putus di tengah, seluruh stasiun setelah titik putus tidak menerima sinyal!',
       hints: [
         'Pasang kabel lurus menyambungkan titik T1 -> T2 -> T3 -> T4 -> T5 -> T6, lalu pasang juga kabel ke kedua Terminator 50Ω di ujung kiri & kanan.',
-        'Saat kabel putus di tengah, aktifkan mode "Alat Tester" dan uji titik tengah (T4) terlebih dahulu (Binary Search) untuk mempersempit pencarian.',
-        'Setelah segmen rusak antara T2 dan T3 menyala merah berkedip, klik segmen tersebut untuk menggantinya dengan kabel baru!'
+        'Saat kabel putus di tengah, aktifkan mode "Alat Tester" dan uji titik tengah (T3 atau T4) terlebih dahulu (Binary Search) untuk mempersempit pencarian.',
+        'Setelah menemukan dua titik bersebelahan (Hijau dan Merah), klik segmen kabel putus yang berkedip kuning-merah untuk menggantinya dengan kabel baru!'
       ],
       lkpd: [
         '1. Mengapa kabel pada Topologi Bus jauh lebih hemat dibanding Topologi Star?',
@@ -104,16 +104,16 @@ window.GAME_DATA = {
       id: 3,
       badge: 'MISI 3',
       title: 'MISI 3: TOPOLOGI MESH (KANTOR BANK)',
-      mission: 'Rancang Partial Mesh hemat biaya dengan jalur cadangan (Batas: 50m)',
-      topologyName: 'Partial Mesh',
+      mission: 'Fase 1: Hubungkan Full Mesh (10 kabel), lalu pangkas jadi Partial Mesh (Maks: 50m)',
+      topologyName: 'Full Mesh -> Partial Mesh',
       budget: 50,
       timer: 0,
       hasTester: false,
-      principle: 'Menyediakan rute cadangan (redundansi) sehingga saat jalur utama terputus, router otomatis melakukan Dynamic Failover.',
-      warning: 'Full Mesh (10 kabel) akan melebihi anggaran 50m! Buat Partial Mesh yang efisien.',
+      principle: 'Full Mesh menghubungkan setiap server langsung ke semua server lain (paling kebal putus, tapi boros kabel). Partial Mesh memilih jalur cadangan terpenting agar tetap tahan putus dengan biaya jauh lebih hemat.',
+      warning: 'Full Mesh membutuhkan 10 kabel (~85m) untuk 5 server. Saat anggaran dipangkas ke 50m, rancang Partial Mesh yang efisien!',
       hints: [
-        'Jangan sambungkan semua server ke semua server karena anggaran 50m tidak akan cukup.',
-        'Buat jalur utama langsung (Node 1 -> Node 5), lalu tambahkan rute cadangan alternatif lewat Node 4 (Node 1 -> Node 4 -> Node 5) serta hubungkan Node 2 & 3 secukupnya.',
+        'Jangan sambungkan semua server ke semua server lagi karena anggaran kini dibatasi 50m.',
+        'Cukup beri minimal 2 kabel di tiap server (misalnya membentuk jalur melingkar Node 1 -> 2 -> 3 -> 5 -> 4 -> 1) agar hemat dan tetap punya rute cadangan!',
         'Saat jalur utama putus di tengah transmisi, router akan otomatis membelokkan Data-Bot lewat jalur cadangan!'
       ],
       lkpd: [
@@ -125,16 +125,16 @@ window.GAME_DATA = {
       id: 4,
       badge: 'MISI 4',
       title: 'MISI 4: TOPOLOGI HYBRID (RSUD TERPADU)',
-      mission: 'Gabungkan Loket (Star), Rawat Inap (Bus), & Operasi/ICU (Mesh) sebelum 60 detik!',
+      mission: 'Gabungkan Loket (Star), Rawat Inap (Bus), & Operasi/ICU (Mesh) sebelum 45 detik!',
       topologyName: 'Hybrid (Gabungan)',
       budget: 120,
-      timer: 60,
+      timer: 45,
       hasTester: false,
       principle: 'Menggabungkan kekuatan Star, Bus, dan Mesh sesuai kebutuhan tiap departemen rumah sakit dengan jalur cadangan antargedung.',
       warning: 'Waspada gangguan ganda pada jalur utama antargedung! Pastikan ada jalur cadangan dari Loket menuju Server ICU.',
       hints: [
         'Selesaikan koneksi internal: Loket (Star ke Switch Loket), Rawat Inap (Bus lurus), dan Server ICU (Mesh).',
-        'Hubungkan jalur utama atas (Loket -> Server ICU) DAN jalur cadangan bawah (Loket -> Rawat Inap -> Server ICU) sebelum 60 detik habis.',
+        'Hubungkan jalur utama atas (Loket -> Server ICU) DAN jalur cadangan bawah (Loket -> Rawat Inap -> Server ICU) sebelum 45 detik habis.',
         'Saat gangguan ganda memutus jalur utama atas, Data-Bot otomatis melesat melewati jalur cadangan bawah menuju ICU!'
       ],
       lkpd: [
@@ -221,7 +221,7 @@ window.GAME_DATA = {
           dialog: [
             'Selamat datang di Markas Pusat, {NAME}! Saat ini pangkatmu adalah {RANK}.',
             'Kantor Kelurahan di utara plaza baru saja menelepon! Lima komputer loket mereka belum bisa dipakai sama sekali karena kabelnya belum terpasang.',
-            'Aku sudah membuka pintu Gedung Kantor Kelurahan (L1) di sebelah kiri atas plaza. Jalan ke sana dan temui Bu Lurah!'
+            'Aku sudah membuka pintu Gedung Kantor Kelurahan (Misi 1) di sebelah kiri atas plaza. Jalan ke sana dan temui Bu Lurah!'
           ]
         }
       ]
@@ -229,7 +229,7 @@ window.GAME_DATA = {
 
     map1: {
       id: 'map1',
-      name: 'KANTOR KELURAHAN (L1)',
+      name: 'KANTOR KELURAHAN (MISI 1)',
       theme: 'kelurahan',
       levelId: 1,
       spawn: { x: 12.5, y: 12 },
@@ -278,7 +278,7 @@ window.GAME_DATA = {
           dialogAfter: [
             'Wah, kelima komputer loket sekarang menyala hijau dan warga bisa langsung dilayani! Terbukti satu kabel putus tidak mematikan komputer lainnya.',
             'Oh iya, Pak Mandor dari Pabrik Otomasi baru saja mengirim pesan darurat! Katanya jalur kabel pabrik terlalu boros dan butuh bantuanmu.',
-            'Kembalilah ke Plaza CyberCity dan masuk ke Gedung Pabrik Otomasi (L2)!'
+            'Kembalilah ke Plaza CyberCity dan masuk ke Gedung Pabrik Otomasi (Misi 2)!'
           ]
         },
         {
@@ -302,7 +302,7 @@ window.GAME_DATA = {
 
     map2: {
       id: 'map2',
-      name: 'LORONG PABRIK OTOMASI (L2)',
+      name: 'LORONG PABRIK OTOMASI (MISI 2)',
       theme: 'pabrik',
       levelId: 2,
       spawn: { x: 3.5, y: 11 },
@@ -350,7 +350,7 @@ window.GAME_DATA = {
           dialogAfter: [
             'Mantap betul! Mesin-mesin pabrik kembali menyala dan kamu sigap melacak kabel putus pakai Alat Tester.',
             'Barusan ada kabar mendadak: Kepala IT Bank CyberCity sedang panik karena kabel utama bank sering putus dan transaksi nasabah terhenti!',
-            'Cepat kembali ke Markas Pusat dan lanjut ke Pintu L3: Kantor Bank!'
+            'Cepat kembali ke Plaza CyberCity dan masuk ke Gedung Kantor Bank (Misi 3)!'
           ]
         },
         {
@@ -374,7 +374,7 @@ window.GAME_DATA = {
 
     map3: {
       id: 'map3',
-      name: 'RUANG SERVER BANK (L3)',
+      name: 'RUANG SERVER BANK (MISI 3)',
       theme: 'bank',
       levelId: 3,
       spawn: { x: 11.5, y: 13 },
@@ -417,12 +417,12 @@ window.GAME_DATA = {
           dir: 'right',
           dialogBefore: [
             'Selamat datang di Ruang Server Utama, {NAME}. Kelima server transaksi kami TIDAK BOLEH mati walaupun satu jalur kabel putus (Zero Packet Drop).',
-            'Anggaran hanya 50 meter, jadi Full Mesh pasti jebol. Rancanglah Partial Mesh dengan jalur cadangan di Meja Terminal di tengah ruangan!'
+            'Untuk uji ketahanan awal, rancanglah Topologi Full Mesh terlebih dahulu di Meja Terminal di tengah ruangan—hubungkan semua 5 server satu sama lain!'
           ],
           dialogAfter: [
             'Luar biasa, {NAME}! Semua rak server kini berkedip normal dan sistem Dynamic Failover bekerja sempurna!',
             '[SIRINE DARURAT BERBUNYI] Tunggu... baru saja masuk panggilan darurat dari Dokter Kepala di RSUD Terpadu! Jaringan rumah sakit kritis!',
-            'Cepat kembali ke Plaza CyberCity dan masuk ke Gedung RSUD Terpadu (L4)!'
+            'Cepat kembali ke Plaza CyberCity dan masuk ke Gedung RSUD Terpadu (Misi 4)!'
           ]
         },
         {
@@ -446,7 +446,7 @@ window.GAME_DATA = {
 
     map4: {
       id: 'map4',
-      name: 'RSUD TERPADU (L4 - HYBRID)',
+      name: 'RSUD TERPADU (MISI 4)',
       theme: 'rs',
       levelId: 4,
       spawn: { x: 14, y: 15 },
@@ -491,7 +491,7 @@ window.GAME_DATA = {
           gy: 6,
           dir: 'left',
           dialogBefore: [
-            'Darurat, {NAME}! Pasien kritis di Ruang ICU membutuhkan data rekam medis dari Loket Pendaftaran dalam waktu 60 detik!',
+            'Darurat, {NAME}! Pasien kritis di Ruang ICU membutuhkan data rekam medis dari Loket Pendaftaran dalam waktu 45 detik!',
             'Gabungkan sektor Loket (Star), Bangsal Rawat Inap (Bus), dan Server ICU (Mesh) dengan jalur cadangan antargedung di Meja Terminal!',
             'Akses Meja Terminal di Ruang ICU sekarang juga, waktunya sangat kritis!'
           ],
@@ -583,7 +583,7 @@ window.GAME_DATA = {
       id: 4,
       budget: 120,
       pxPerMeter: 24,
-      timer: 60,
+      timer: 45,
       sourceId: 'loket1',
       targetId: 'icuCore',
       nodes: [

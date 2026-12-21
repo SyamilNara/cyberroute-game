@@ -150,24 +150,116 @@ class UIManager {
     this.refreshHomeUI();
     this.refreshRpgHud();
     if (newlyUnlocked.length) {
-      this.showBadgeToast(newlyUnlocked[0]);
+      this.queueBadgeToasts(newlyUnlocked);
     }
   }
 
-  showBadgeToast(badgeId) {
+  getBadgeEmblemSvg(badgeId, locked = false, size = 48) {
+    if (locked) {
+      return `
+        <svg class="badge-svg locked" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+          <polygon points="32,4 56,16 56,42 32,60 8,42 8,16" fill="#0f172a" stroke="#334155" stroke-width="3"/>
+          <rect x="22" y="29" width="20" height="15" rx="3" fill="#334155"/>
+          <path d="M25 29v-5a7 7 0 0 1 14 0v5" fill="none" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="32" cy="36" r="2.2" fill="#0f172a"/>
+        </svg>
+      `;
+    }
+
+    const themes = {
+      first_star: {
+        fill: '#172554', rim: '#facc15', accent: '#38bdf8',
+        glyph: '<circle cx="32" cy="32" r="14" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="3 3"/><polygon points="32,16 36.2,25.5 46.5,26.8 39,34 40.9,44.2 32,39.2 23.1,44.2 25,34 17.5,26.8 27.8,25.5" fill="#facc15" stroke="#fef08a" stroke-width="1.5"/>'
+      },
+      signal_hunter: {
+        fill: '#083344', rim: '#38bdf8', accent: '#34d399',
+        glyph: '<circle cx="29" cy="29" r="11" fill="#0f172a" stroke="#38bdf8" stroke-width="3"/><line x1="37" y1="37" x2="46" y2="46" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/><polyline points="21,29 25,29 27,23 31,35 33,29 37,29" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+      },
+      budget_saver: {
+        fill: '#422006', rim: '#facc15', accent: '#34d399',
+        glyph: '<circle cx="32" cy="32" r="14" fill="#ca8a04" stroke="#fef08a" stroke-width="2.2"/><circle cx="32" cy="32" r="9.5" fill="none" stroke="#fef08a" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M27 33l3.5 3.5L38 28" fill="none" stroke="#ecfdf5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
+      },
+      zero_drop: {
+        fill: '#064e3b', rim: '#34d399', accent: '#38bdf8',
+        glyph: '<path d="M32 16l13 5v10c0 9-5.5 15.5-13 18-7.5-2.5-13-9-13-18V21l13-5z" fill="#0f766e" stroke="#6ee7b7" stroke-width="2.2"/><path d="M26 32l4.2 4.2L39 27" fill="none" stroke="#ecfdf5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
+      },
+      emergency_hero: {
+        fill: '#450a0a', rim: '#f87171', accent: '#facc15',
+        glyph: '<rect x="28" y="18" width="8" height="28" rx="2" fill="#ef4444"/><rect x="18" y="28" width="28" height="8" rx="2" fill="#ef4444"/><polygon points="34,17 25,33 32,33 29,47 40,30 33,30" fill="#facc15" stroke="#fef08a" stroke-width="1"/>'
+      },
+      master_architect: {
+        fill: '#1e1b4b', rim: '#facc15', accent: '#38bdf8',
+        glyph: '<path d="M18 41l3-15 11 8 11-8 3 15H18z" fill="#eab308" stroke="#fef08a" stroke-width="2" stroke-linejoin="round"/><rect x="18" y="42" width="28" height="5" rx="2" fill="#38bdf8"/><circle cx="21" cy="24" r="2.4" fill="#38bdf8"/><circle cx="32" cy="19" r="2.8" fill="#fef08a"/><circle cx="43" cy="24" r="2.4" fill="#38bdf8"/>'
+      }
+    };
+    const t = themes[badgeId] || themes.first_star;
+    return `
+      <svg class="badge-svg" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="bg-${badgeId}-${size}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${t.fill}"/>
+            <stop offset="100%" stop-color="#060b16"/>
+          </linearGradient>
+        </defs>
+        <polygon points="32,4 56,16 56,42 32,60 8,42 8,16" fill="url(#bg-${badgeId}-${size})" stroke="${t.rim}" stroke-width="3.2"/>
+        <polygon points="32,9 51,18.5 51,40 32,54.5 13,40 13,18.5" fill="none" stroke="${t.accent}" stroke-opacity="0.45" stroke-width="1.3"/>
+        ${t.glyph}
+      </svg>
+    `;
+  }
+
+  queueBadgeToasts(badgeIds) {
+    if (!this._toastQueue) this._toastQueue = [];
+    badgeIds.forEach((id) => {
+      if (!this._toastQueue.includes(id)) this._toastQueue.push(id);
+    });
+    if (!this._toastShowing) {
+      this._drainBadgeQueue();
+    }
+  }
+
+  _drainBadgeQueue() {
+    if (!this._toastQueue || !this._toastQueue.length) {
+      this._toastShowing = false;
+      return;
+    }
+    this._toastShowing = true;
+    const nextId = this._toastQueue.shift();
+    this.showBadgeToast(nextId, () => {
+      this._drainBadgeQueue();
+    });
+  }
+
+  showBadgeToast(badgeId, onDone = null) {
     const toast = document.getElementById('badge-toast');
     const badge = window.GAME_DATA?.BADGES?.find((b) => b.id === badgeId);
-    if (!toast || !badge) return;
+    if (!toast || !badge) {
+      if (typeof onDone === 'function') onDone();
+      return;
+    }
+    toast.classList.remove('hidden', 'closing');
     toast.innerHTML = `
-      <span style="font-size:22px;">${badge.icon}</span>
-      <div>
-        <strong>LENCANA TERBUKA: ${badge.name}</strong>
-        <span>${badge.desc}</span>
+      <div class="roblox-badge-emblem">
+        ${this.getBadgeEmblemSvg(badge.id, false, 48)}
+      </div>
+      <div class="roblox-badge-copy">
+        <span class="roblox-badge-eyebrow">LENCANA DIRAIH</span>
+        <strong>${this._escapeHtml(badge.name)}</strong>
+        <p>${this._escapeHtml(badge.desc)}</p>
       </div>
     `;
-    toast.classList.remove('hidden');
+    // Restart slide-in animation setiap kali toast baru muncul
+    void toast.offsetWidth;
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => toast.classList.add('hidden'), 4200);
+    clearTimeout(this._toastHideTimer);
+    this._toastTimer = setTimeout(() => {
+      toast.classList.add('closing');
+      this._toastHideTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('closing');
+        if (typeof onDone === 'function') onDone();
+      }, 260);
+    }, 3800);
   }
 
   _buildMyLeaderboardEntry() {
@@ -361,12 +453,12 @@ class UIManager {
         } else if (!this.state.quest.talkedTo[4]) {
           missionEl.textContent = 'Berkeliling dan temui Dokter Kepala untuk menerima tugas darurat.';
         } else {
-          missionEl.textContent = 'Akses Meja Terminal untuk merancang Topologi Hybrid (60 Detik!).';
+          missionEl.textContent = 'Akses Meja Terminal untuk merancang Topologi Hybrid (45 Detik!).';
         }
       } else {
         const nextLvl = Math.min(this.state.unlockedLevel, 4);
         if (this.state.unlockedLevel >= 5) {
-          missionEl.textContent = 'Semua misi utama selesai! Coba Mode Sandbox atau ulangi level.';
+          missionEl.textContent = 'Semua misi utama selesai! Coba Lab Bebas (Sandbox) atau ulangi misi.';
         } else {
           const meta = window.GAME_DATA.LEVEL_META[nextLvl];
           missionEl.textContent = `Selesaikan ${meta.badge}: ${meta.title.split(':')[1] || meta.title}`;
@@ -486,12 +578,12 @@ class UIManager {
     window.GAME_DATA.BADGES.forEach((b) => {
       const unlocked = this.state.badges.includes(b.id);
       const card = document.createElement('div');
-      card.className = `badge-card ${unlocked ? '' : 'locked'}`;
+      card.className = `badge-card ${unlocked ? 'unlocked' : 'locked'}`;
       card.innerHTML = `
-        <div class="badge-icon">${unlocked ? b.icon : '🔒'}</div>
+        <div class="badge-icon-wrap">${this.getBadgeEmblemSvg(b.id, !unlocked, 46)}</div>
         <div>
-          <strong>${b.name}</strong>
-          <p>${b.desc}</p>
+          <strong>${this._escapeHtml(b.name)}</strong>
+          <p>${this._escapeHtml(b.desc)}</p>
         </div>
       `;
       grid.appendChild(card);
@@ -530,8 +622,11 @@ class UIManager {
 
     if (typeof fetch === 'function' && (location.protocol === 'http:' || location.protocol === 'https:')) {
       if (statusEl) statusEl.textContent = 'Menyinkronkan skor kelas...';
-      fetch('/api/leaderboard')
-        .then((res) => (res.ok ? res.json() : null))
+      fetch('/api/leaderboard', { cache: 'no-store' })
+        .then(async (res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
         .then((data) => {
           if (!data || !Array.isArray(data.entries)) {
             if (statusEl) statusEl.textContent = '💻 Mode Lokal (Skor tersimpan di perangkat ini)';
@@ -547,11 +642,15 @@ class UIManager {
           if (statusEl) {
             statusEl.textContent = data.mode === 'cloud'
               ? '🌐 Terhubung ke Papan Peringkat Global (Cloud)'
-              : '🌐 Terhubung ke Server Kelas (Tambahkan Vercel KV/Upstash agar permanen)';
+              : (data.warning
+                ? `⚠️ Koneksi Database Gagal (${data.warning}) — cek env KV/Upstash lalu Redeploy`
+                : '🌐 Server Sementara (Env KV/Upstash belum terbaca — klik Redeploy di Vercel)');
           }
         })
-        .catch(() => {
-          if (statusEl) statusEl.textContent = '💻 Mode Lokal (Offline / Skor di perangkat ini)';
+        .catch((err) => {
+          if (statusEl) {
+            statusEl.textContent = `💻 Mode Lokal (${err && err.message ? err.message : 'Offline'} — cek /api/leaderboard di Vercel)`;
+          }
         });
     } else if (statusEl) {
       statusEl.textContent = '💻 Mode Lokal (Skor tersimpan di perangkat ini)';

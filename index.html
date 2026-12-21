@@ -213,12 +213,32 @@
         <button id="btn-spof-done" class="btn-spof-done hidden">
           ✅ SAYA PAHAM — SELESAIKAN MISI 1
         </button>
+
+        <!-- Pop-up Percakapan Dr. Byte (Muncul di Momen Penting & Bantuan) -->
+        <div id="bp-dialog-overlay" class="bp-dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="bp-dialog-title">
+          <div id="bp-dialog-card" class="bp-dialog-card">
+            <div class="dialog-avatar-box">
+              <canvas id="bp-dialog-avatar" width="72" height="72"></canvas>
+            </div>
+            <div class="dialog-content">
+              <div class="dialog-header">
+                <strong id="bp-dialog-speaker">Dr. Byte</strong>
+                <span id="bp-dialog-tag" class="dialog-role-tag">Kepala Arsitek Jaringan</span>
+              </div>
+              <strong id="bp-dialog-title" class="bp-dialog-headline">PANDUAN ARSITEK</strong>
+              <p id="bp-dialog-text"></p>
+              <div class="dialog-footer">
+                <button id="btn-bp-dialog-next" class="btn-dialog-next">[Spasi] Mengerti ▶</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- Bottom Guidance & Action Bar -->
+    <!-- Bottom Action Bar (Ringkas + Tombol Baca Ulang Dr. Byte) -->
     <footer class="bp-bottombar">
-      <div id="bp-drbyte-box" class="bp-mentor-box">
+      <button id="btn-bp-mentor-recall" class="bp-mentor-recall" title="Klik untuk melihat penjelasan Dr. Byte">
         <div class="mentor-dot-face">
           <span></span><span></span>
         </div>
@@ -226,7 +246,8 @@
           <strong id="bp-drbyte-title">DR. BYTE:</strong>
           <p id="bp-drbyte-text">Klik titik A lalu titik B (atau seret) untuk memasang kabel.</p>
         </div>
-      </div>
+        <span class="recall-pill">💬 Buka</span>
+      </button>
 
       <div class="bp-actions-dock">
         <button id="tool-wire" class="btn-tool active" title="Pasang Kabel">🔌 Pasang Kabel</button>
@@ -263,7 +284,7 @@
       </div>
 
       <div class="modal-actions">
-        <button id="btn-vic-retry" class="btn-cyber-secondary">🔁 Ulangi Level</button>
+        <button id="btn-vic-retry" class="btn-cyber-secondary">🔁 Ulangi Misi</button>
         <button id="btn-vic-cert" class="btn-cyber-gold hidden">🎓 Lihat Sertifikat Kelulusan</button>
         <button id="btn-vic-next" class="btn-cyber-primary">Lanjut ke Peta ▶</button>
       </div>
@@ -309,7 +330,7 @@
           <span class="lvl-badge l4">M4</span>
           <div class="lvl-info">
             <strong>MISI 4: TOPOLOGI HYBRID</strong>
-            <small>Rumah Sakit &bull; Maks. 120m (60 Detik)</small>
+            <small>Rumah Sakit &bull; Maks. 120m (45 Detik)</small>
             <span class="lvl-status" id="card-status-4">🔒 TERKUNCI</span>
           </div>
         </button>
@@ -390,11 +411,11 @@
         </div>
         <div class="howto-item">
           <strong>3. Menguji &amp; Troubleshooting:</strong>
-          <p>Tekan <strong>Uji Transmisi</strong> untuk menjalankan kurir Data-Bot. Pada Level 2 (Bus), gunakan <strong>Alat Tester</strong> dari titik tengah (<em>binary search</em>) untuk melacak lokasi kabel yang putus sebelum menggantinya.</p>
+          <p>Tekan <strong>Jalankan Tes</strong> untuk menjalankan kurir Data-Bot. Pada Misi 2 (Bus), gunakan <strong>Alat Tester</strong> dari titik tengah (<em>binary search</em>) untuk melacak lokasi kabel yang putus sebelum menggantinya.</p>
         </div>
         <div class="howto-item">
           <strong>4. Progres Berjenjang:</strong>
-          <p>Selesaikan Level 1 (Star) &rarr; Level 2 (Bus) &rarr; Level 3 (Mesh) &rarr; Level 4 (Hybrid 60 detik) untuk membuka Mode Sandbox dan meraih Sertifikat Master Arsitek Jaringan.</p>
+          <p>Selesaikan Misi 1 (Star) &rarr; Misi 2 (Bus) &rarr; Misi 3 (Mesh) &rarr; Misi 4 (Hybrid 45 detik) untuk membuka Lab Bebas (Sandbox) dan meraih Sertifikat Master Arsitek Jaringan.</p>
         </div>
       </div>
       <div class="modal-actions">
@@ -482,7 +503,7 @@
         <span id="name-error-msg" class="input-error hidden">Nama teknisi wajib diisi sebelum memulai permainan.</span>
       </div>
       <div class="modal-actions">
-        <button class="btn-cyber-secondary btn-close-modal" data-modal="modal-name-prompt">Batal</button>
+        <button id="btn-cancel-name" class="btn-cyber-secondary btn-close-modal" data-modal="modal-name-prompt">Batal</button>
         <button id="btn-confirm-name" class="btn-cyber-primary">Lanjutkan ▶</button>
       </div>
     </div>
@@ -605,6 +626,23 @@
           <span class="p-ico">🏠</span>
           <span class="p-txt">MAIN MENU</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Mulai Ulang -->
+  <div id="modal-confirm-restart" class="modal-backdrop hidden">
+    <div class="modal-card small game-plaque-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-restart-title">
+      <div class="modal-head">
+        <span class="modal-tag">PERINGATAN</span>
+        <h2 id="confirm-restart-title">Mulai Ulang Permainan?</h2>
+      </div>
+      <p class="modal-subtext">
+        Seluruh progres misi, bintang, pangkat, dan lencana saat ini akan dihapus dan Anda harus mengisi ulang nama teknisi dari awal. Yakin ingin melanjutkan?
+      </p>
+      <div class="modal-actions">
+        <button id="btn-cancel-restart" class="btn-cyber-secondary">Batal</button>
+        <button id="btn-confirm-restart" class="btn-cyber-danger">Ya, Mulai Ulang</button>
       </div>
     </div>
   </div>

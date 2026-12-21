@@ -550,11 +550,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Mulai alur: cek nama (wajib diisi) -> Loading Screen -> Story Cutscene -> Masuk Game + Panduan
   let pendingIsNewGame = false;
-  const beginEntryFlow = (targetMap = 'hub', isNewGame = false) => {
+  let namePromptAllowCancel = true;
+  let skipPostNameLoading = false;
+
+  const beginEntryFlow = (targetMap = 'hub', isNewGame = false, allowCancel = true, skipLoadingAfterName = false) => {
     pendingTargetMap = targetMap;
     pendingIsNewGame = isNewGame;
+    namePromptAllowCancel = allowCancel;
+    skipPostNameLoading = skipLoadingAfterName;
     const nameInput = document.getElementById('student-name-input');
     const errEl = document.getElementById('name-error-msg');
+    const cancelBtn = document.getElementById('btn-cancel-name');
+    if (cancelBtn) cancelBtn.classList.toggle('hidden', !allowCancel);
     if (errEl) errEl.classList.add('hidden');
     if (nameInput) {
       nameInput.classList.remove('input-invalid');
@@ -589,21 +596,30 @@ document.addEventListener('DOMContentLoaded', () => {
       ui.state.playerName = rawName;
       ui.saveState();
     }
+    const shouldSkipLoader = skipPostNameLoading;
+    skipPostNameLoading = false;
+    namePromptAllowCancel = true;
+    document.getElementById('btn-cancel-name')?.classList.remove('hidden');
     ui.closeModal('modal-name-prompt');
 
     audio.playInteract();
-    runLoadingTransition(() => {
+    const launchTarget = () => {
       if (pendingTargetMap === 'sandbox') {
         ui.showScreen('blueprint');
         window.blueprintEngine.loadLevel('sandbox');
       } else {
         startStoryCutscene(pendingTargetMap);
       }
-    });
+    };
+    if (shouldSkipLoader) {
+      launchTarget();
+    } else {
+      runLoadingTransition(launchTarget);
+    }
   };
 
   // Home Screen & Story Buttons
-  document.getElementById('btn-start-game')?.addEventListener('click', () => beginEntryFlow('hub', true));
+  document.getElementById('btn-start-game')?.addEventListener('click', () => beginEntryFlow('hub', true, true, false));
   document.getElementById('btn-confirm-name')?.addEventListener('click', submitStudentName);
   document.getElementById('student-name-input')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitStudentName();
@@ -740,9 +756,24 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-pause-restart')?.addEventListener('click', () => {
     audio.playInteract();
     ui.closeModal('modal-pause');
+    ui.openModal('modal-confirm-restart');
+  });
+  document.getElementById('btn-cancel-restart')?.addEventListener('click', () => {
+    audio.playInteract();
+    ui.closeModal('modal-confirm-restart');
+    openPauseMenu();
+  });
+  document.getElementById('btn-confirm-restart')?.addEventListener('click', () => {
+    audio.playInteract();
+    ui.closeModal('modal-confirm-restart');
     rpg.stop();
+    window.blueprintEngine?.stop();
     ui.closeDialog();
-    beginEntryFlow('hub', true);
+    ui.resetProgress(true);
+    ui.showScreen('home');
+    runLoadingTransition(() => {
+      beginEntryFlow('hub', true, false, true);
+    });
   });
   document.getElementById('btn-pause-settings')?.addEventListener('click', () => {
     audio.playInteract();
@@ -771,6 +802,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Tombol Kembali & Info Misi di Blueprint
   document.getElementById('btn-bp-info')?.addEventListener('click', () => {
+    if (window.blueprintEngine?.mentorPopupOpen) return;
     audio.playInteract();
     ui.openModal('modal-bp-info');
   });
@@ -831,12 +863,24 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    const blueprintVisible = !document.getElementById('blueprint-screen')?.classList.contains('hidden');
+    if (blueprintVisible) {
+      if (window.blueprintEngine?.mentorPopupOpen && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) {
+        e.preventDefault();
+        if (!e.repeat) window.blueprintEngine.closeMentorPopup();
+      }
+      return;
+    }
+
     const rpgVisible = !document.getElementById('rpg-screen').classList.contains('hidden');
     if (!rpgVisible) return;
 
     if (e.code === 'Escape') {
       if (ui.activeDialog) {
         ui.closeDialog();
+      } else if (!document.getElementById('modal-confirm-restart')?.classList.contains('hidden')) {
+        ui.closeModal('modal-confirm-restart');
+        openPauseMenu();
       } else if (!document.getElementById('modal-settings')?.classList.contains('hidden')) {
         ui.closeModal('modal-settings');
         if (openedSettingsFromPause) {
